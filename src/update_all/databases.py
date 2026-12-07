@@ -153,9 +153,6 @@ class AllDBs:
         self.SONIC_MANIA = Database(db_id='MultiDatabases/sonic-mania', db_url='https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/sonic-mania/db.json', title='Sonic Mania MiSTer')
         self.THREE_S_ARM = Database(db_id='MultiDatabases/3s-arm', db_url='https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/3s-arm/db.json', title='3S-ARM')
 
-        # BORDERS
-        self.DINIERTO_GBA_BORDERS = Database(db_id='Dinierto/MiSTer-GBA-Borders', db_url='https://raw.githubusercontent.com/Dinierto/MiSTer-GBA-Borders/db/db.json.zip', title='Dinierto GBA Borders')
-
         # WALLPAPERS
         self.RANNYSNICE_WALLPAPERS = Database(db_id='Ranny-Snice/Ranny-Snice-Wallpapers', db_url='https://raw.githubusercontent.com/Ranny-Snice/Ranny-Snice-Wallpapers/db/db.json.zip', title='Ranny Snice Wallpapers')
         self.ANIME0T4KU_WALLPAPERS = Database(db_id='anime0t4ku_wallpapers', db_url='https://raw.githubusercontent.com/Anime0t4ku/MiSTerWallpapers/db/db/0t4kuwallpapers.json.zip', title='Anime0t4ku Wallpapers')
@@ -561,7 +558,8 @@ def removed_db_ids() -> dict[str, str]:
     return {
         'n64_dev': 'https://raw.githubusercontent.com/RobertPeip/Mister64/db/db.json.zip',
         'misteraddons/reflexadapt': 'https://github.com/misteraddons/Reflex-Adapt/raw/main/reflexadapt.json.zip',
-        'RGarciaLago/Wallpaper_Collection': 'https://raw.githubusercontent.com/RGarciaLago/Wallpaper_Collection/db/db.json.zip'
+        'RGarciaLago/Wallpaper_Collection': 'https://raw.githubusercontent.com/RGarciaLago/Wallpaper_Collection/db/db.json.zip',
+        'Dinierto/MiSTer-GBA-Borders': 'https://raw.githubusercontent.com/Dinierto/MiSTer-GBA-Borders/db/db.json.zip',
     }
 
 def ids_sequence() -> List[str]:

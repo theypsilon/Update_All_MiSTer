@@ -284,6 +284,16 @@ class TestTransitionService(unittest.TestCase):
             downloader_ini: 'test/fixtures/downloader_ini/db_id_removes/n64_dev_after.ini',
         }, fs.files)
 
+    def test_dinierto_gba_borders_ini___writes_downloader_ini_without_dinierto_gba_borders_database(self):
+        fs = test_transitions(files={
+            downloader_store: 'test/fixtures/downloader_ini/db_id_removes/dinierto_gba_borders_before.json',
+            downloader_ini: 'test/fixtures/downloader_ini/db_id_removes/dinierto_gba_borders_before.ini',
+        })
+        self.assertEqualFiles({
+            downloader_store: 'test/fixtures/downloader_ini/db_id_removes/dinierto_gba_borders_after.json',
+            downloader_ini: 'test/fixtures/downloader_ini/db_id_removes/dinierto_gba_borders_after.ini',
+        }, fs.files)
+
     def test_related_mrext_all___activates_zaparoo_without_deactivating_mrext(self):
         source = DB_ID_MREXT_ALL
         target = DB_ID_ZAPAROO_MISTER

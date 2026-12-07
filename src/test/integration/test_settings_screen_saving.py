@@ -214,7 +214,7 @@ class TestSettingsScreenSaving(unittest.TestCase):
 
         self.assertIn('MiSTer.ini ([Maldita Castilla])', ui.get_value('needs_save_file_list'))
         self.assertEqual(
-            '[Maldita Castilla]\nmain=games/gmloader/MiSTer_Maldita\n',
+            '[Maldita Castilla]\nmain=/media/fat/games/gmloader/platform/MiSTer_hybrid\n',
             sut._file_system.read_file_contents(FILE_MiSTer_ini),
         )
 
@@ -1085,7 +1085,7 @@ def maldita_castilla_add_effect():
     # Declared exactly as in the settings screen model.
     return {"type": "mister_ini_add", "variable": "MultiDatabases/maldita-castilla",
             "target": {"Maldita Castilla": {
-                "main": "games/gmloader/MiSTer_Maldita",
+                "main": "/media/fat/games/gmloader/platform/MiSTer_hybrid",
             }}}
 
 

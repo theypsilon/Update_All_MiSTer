@@ -78,7 +78,7 @@ _FILE_DEPENDENT_CORE_PATHS = {
     '# Diablo MiSTer': ('MultiDatabases/diablo', ('games/Diablo/',)),
     '# NBlood MiSTer': ('MultiDatabases/nblood', ('games/NBlood/',)),
     '# Solarus MiSTer': ('MultiDatabases/solarus', ('games/Solarus/quests/', 'Scripts/Solarus.sh')),
-    '# 3S-ARM': ('MultiDatabases/3s-arm', ('games/3s-arm/resources/SF33RD.AFS',)),
+    '# 3S-ARM': ('MultiDatabases/3s-arm', ('games/mame/', 'games/3s-arm/resources/SF33RD.AFS')),
     '# MiSTer Frontier': (
         'MiSTerOrganize/MiSTer_Frontier',
         ('games/PICO-8/Carts/', 'games/OpenBOR/Paks/', 'Scripts/Install_MiSTer_Frontier.sh'),
@@ -110,7 +110,7 @@ _SOFTWARE_DATABASE_VARIABLES = {
 }
 
 _HYBRID_CORE_OUTSIDE_FPGA_DESCRIPTIONS = {
-    '# DreamSTer': 'DreamSTer is an experimental Dreamcast emulator that runs in software rather than in the FPGA.',
+    '# DreamSTer': "DreamSTer is an experimental Dreamcast emulator that runs the console's processor in software and renders its graphics in the FPGA.",
     '# NDS4MiSTer': "NDS4MiSTer is an experimental Nintendo DS core that runs the DS processors and sound in the FPGA, while MiSTer's ARM processor renders the graphics, with FPGA acceleration for part of the 3D.",
     '# Sonic Mania MiSTer': 'Sonic Mania runs as a native recompilation of its reverse-engineered engine, in software rather than in the FPGA.',
     '# MiSTer Duke3D': 'MiSTer Duke3D is a native engine port that runs in software rather than in the FPGA.',
@@ -119,7 +119,7 @@ _HYBRID_CORE_OUTSIDE_FPGA_DESCRIPTIONS = {
     '# NBlood MiSTer': 'NBlood is a Blood source port that runs in software rather than in the FPGA.',
     '# Maldita Castilla MiSTer': "Maldita Castilla MiSTer runs Locomalito's arcade action game on MiSTer's ARM processor, while a custom FPGA core accelerates its graphics.",
     '# Solarus MiSTer': 'Solarus MiSTer runs the Solarus 2D action-RPG engine in software rather than in the FPGA.',
-    '# 3S-ARM': '3S-ARM is a native port of the PlayStation 2 version of Street Fighter III: 3rd Strike that runs in software rather than in the FPGA.',
+    '# 3S-ARM': '3S-ARM is a native port of Street Fighter III: 3rd Strike that runs in software rather than in the FPGA.',
     '# MiSTer Frontier': "MiSTer Frontier's PICO-8 emulator and OpenBOR engine ports run in software rather than in the FPGA.",
 }
 
@@ -148,7 +148,6 @@ _PATREON_GATED_ENTRIES = {
 _DATABASE_MAINTAINERS = {
     '# Game Artwork DBs': 'chipster6502',
     '# Game Manuals (EN) DBs': 'Moondandy',
-    '# Dinierto GBA Borders': 'Dinierto',
     '# Uberyoji Boot ROMs': 'uberyoji',
     '# RetroAchievements Cores': 'odelot',
     '# Physical CD Support': 'Anime0t4ku',
@@ -199,12 +198,12 @@ _FILE_DEPENDENT_CORE_EXPERIENCE_PHRASES = {
     '# Solarus MiSTer': 'play Solarus quests',
     '# 3S-ARM': 'launch and play Street Fighter III: 3rd Strike',
     '# MiSTer Frontier': 'launch PICO-8 carts and legacy or modern OpenBOR games',
-    '# MiSTer Hi-Fi': 'play MP3, FLAC and WAV files',
+    '# MiSTer Hi-Fi': 'play MP3, FLAC, WAV, Ogg Vorbis and M4A files',
     '# MiSTerFin': 'browse and play your Jellyfin library',
     '# MiSTer DVD': 'play decrypted DVD ISOs, VCDs and SVCDs',
     '# Disc Tools': 'rip physical CDs to BIN/CUE or CHD',
     '# CIFS Scripts': 'load games from a CIFS/SMB share on your NAS or PC',
-    '# Shmup Deck': 'browse 178 arcade shooters as a flyer wall on your phone',
+    '# Shmup Deck': 'browse more than 300 arcade shooters as a flyer wall on your phone',
     '# MiSTer Monitor': "artwork, RetroAchievements progress, and live system stats",
 }
 
@@ -219,12 +218,12 @@ _FILE_DEPENDENT_CORE_MANUAL_CONTENT_PHRASES = {
     '# Diablo MiSTer': 'manually add game data from your own Diablo and Hellfire installations',
     '# NBlood MiSTer': 'manually add game data from your own Blood: Fresh Supply installation',
     '# Solarus MiSTer': 'manually add the quests you want to play',
-    '# 3S-ARM': 'manually add game data from your own PlayStation 2 copy',
+    '# 3S-ARM': 'manually add the sfiii3.zip arcade romset',
     '# MiSTer Frontier': 'manually add the PICO-8 carts and OpenBOR game modules',
     '# MiSTer Hi-Fi': 'manually add the music you want to play',
     '# MiSTerFin': 'manually supply your own jellyfin.conf',
     '# MiSTer DVD': 'manually supply your own DVD, VCD, SVCD or ISO media',
-    '# Disc Tools': 'manually supply an optical drive and blank writable discs',
+    '# Disc Tools': 'manually supply an optical drive, and writable discs for burning',
     '# CIFS Scripts': 'manually supply your own cifs_mount.ini',
     '# Shmup Deck': "Run the shmup_deck script once from MiSTer's Scripts folder",
     '# MiSTer Monitor': 'get a compatible screen',
@@ -586,7 +585,7 @@ class TestSettingsScreenModel(unittest.TestCase):
             '# RetroAchievements Cores': {'RA_*': {'main': 'MiSTer_RA'}},
             '# Physical CD Support': {'A0CD-*': {'main': 'MiSTer_Physical-CD'}},
             '# Maldita Castilla MiSTer': {
-                'Maldita Castilla': {'main': 'games/gmloader/MiSTer_Maldita'},
+                'Maldita Castilla': {'main': None},
             },
             '# Sonic Mania MiSTer': {
                 'Sonic Mania': {'main': 'MiSTer_SonicMania'},
@@ -672,8 +671,6 @@ class TestSettingsScreenModel(unittest.TestCase):
             ('tools_and_scripts_menu', '# Zaparoo', 'ZaparooProject/Zaparoo_MiSTer',
              'ZaparooProject/Zaparoo_MiSTer', 'Zaparoo'),
             ('frontends_menu', '# Degauss', 'degauss', 'degauss', 'Degauss'),
-            ('extra_content_menu', '# Dinierto GBA Borders', 'Dinierto/MiSTer-GBA-Borders',
-             'Dinierto/MiSTer-GBA-Borders', 'Dinierto GBA Borders'),
             ('extra_content_menu', '# Uberyoji Boot ROMs', 'uberyoji_mister_boot_roms_mgl',
              'uberyoji_mister_boot_roms_mgl', 'Uberyoji Boot ROMs'),
             ('rannysnice_wallpapers_menu', '# Wallpapers Enabled', 'Ranny-Snice/Ranny-Snice-Wallpapers',
@@ -764,19 +761,6 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertIn('open the in-game OSD to view its installed manual', text)
         self.assertIn('Maintainer: Moondandy', text)
 
-    def test_dinierto_gba_borders_entry___info_explains_where_to_install_and_enable_borders(self):
-        info = self._entry('extra_content_menu', '# Dinierto GBA Borders')['actions']['info'][0]
-
-        self.assertEqual('message', info['ui'])
-        self.assertEqual('Dinierto GBA Borders', info['header'])
-        text = ' '.join(info['text'])
-        self.assertIn('community-made borders', text)
-        self.assertIn('Game Boy Player', text)
-        self.assertIn('games/GBA/Borders/', text)
-        self.assertIn('Video & Audio', text)
-        self.assertIn('set Borders to On', text)
-        self.assertIn('Maintainer: Dinierto', text)
-
     def test_uberyoji_boot_roms_entry___info_explains_mgl_launchers_are_not_bios_replacements(self):
         info = self._entry('extra_content_menu', '# Uberyoji Boot ROMs')['actions']['info'][0]
 
@@ -809,7 +793,7 @@ class TestSettingsScreenModel(unittest.TestCase):
     def test_artwork_catalog___contains_documented_image_counts(self):
         self.assertEqual(39, len(_ARTWORK_DATABASES))
         self.assertEqual(23658, sum(boxes for _db_id, _title, boxes, _screenshots, _titles in _ARTWORK_DATABASES))
-        self.assertEqual(22657, sum(screenshots for _db_id, _title, _boxes, screenshots, _titles in _ARTWORK_DATABASES))
+        self.assertEqual(22662, sum(screenshots for _db_id, _title, _boxes, screenshots, _titles in _ARTWORK_DATABASES))
         self.assertEqual(23204, sum(titles for _db_id, _title, _boxes, _screenshots, titles in _ARTWORK_DATABASES))
 
     def test_artwork_catalog___lists_every_box_art_database(self):
@@ -852,7 +836,7 @@ class TestSettingsScreenModel(unittest.TestCase):
 
         self.assertEqual(' {chipster6502_artwork_kinds_general_selector:artwork_kinds_selector_title}', select_all['title'])
         self.assertEqual(
-            '{chipster6502_artwork_kinds_general_selector:select_all_artwork_kinds_toggle}69519 images | 9.73GB total',
+            '{chipster6502_artwork_kinds_general_selector:select_all_artwork_kinds_toggle}69524 images | 9.73GB total',
             select_all['description'],
         )
         self.assertEqual({}, separator)
@@ -868,7 +852,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual('media_fat_available_space', compare['right'])
         confirm = space_condition['right'][0]
         self.assertEqual('Enable All Game Artwork DBs?', confirm['header'])
-        self.assertIn('69,519 images taking up to 9.73 GB', ' '.join(confirm['text']))
+        self.assertIn('69,524 images taking up to 9.73 GB', ' '.join(confirm['text']))
         self.assertEqual(toggle, confirm['actions'][0]['fixed'][0])
         self.assertEqual('Not Enough Free Space!', space_condition['left'][0]['header'])
         self.assertEqual('Not Enough Free Space!', space_condition['equal'][0]['header'])
@@ -906,9 +890,9 @@ class TestSettingsScreenModel(unittest.TestCase):
     def test_artwork_sizes___are_shown_rounded_up_in_gb_of_1024_cubed_bytes(self):
         self.assertEqual(
             [
-                '{chipster6502_artwork_kinds_general_selector:select_all_artwork_kinds_toggle}69519 images | 9.73GB total',
+                '{chipster6502_artwork_kinds_general_selector:select_all_artwork_kinds_toggle}69524 images | 9.73GB total',
                 '{chipster6502_artwork_dbs_general_selector:select_all_artwork_toggle}23658 images | 3.02GB total',
-                '{chipster6502_artwork_screenshots_dbs_general_selector:select_all_artwork_pack_toggle}22657 images | 3.33GB total',
+                '{chipster6502_artwork_screenshots_dbs_general_selector:select_all_artwork_pack_toggle}22662 images | 3.33GB total',
                 '{chipster6502_artwork_titles_dbs_general_selector:select_all_artwork_pack_toggle}23204 images | 3.39GB total',
             ],
             [
@@ -975,7 +959,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual(expected, entry['actions']['toggle'])
 
     def test_artwork_pack_select_all___checks_free_space_against_the_installed_size_with_128kb_clusters(self):
-        for pack, installed_bytes, images in (('screenshots', 3_565_682_688, '22,657'), ('titles', 3_639_738_368, '23,204')):
+        for pack, installed_bytes, images in (('screenshots', 3_565_682_688, '22,662'), ('titles', 3_639_738_368, '23,204')):
             with self.subTest(pack=pack):
                 select_all = self.model['items'][f'game_artwork_{pack}_db_menu']['entries'][0]
                 condition = select_all['actions']['ok'][0]
@@ -1377,7 +1361,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         self._assert_core_menu_location(
             '# MMS2 GB Core',
             'MultiDatabases/mms2-gb',
-            "You can launch the MMS2 GB core from MiSTer's MMS2 folder.",
+            "You can launch the MMS2 GB core from Load GB-GBC Cartridge in MiSTer's main menu.",
         )
         self._assert_core_menu_location(
             '# MegaVGMDrive',
@@ -1749,7 +1733,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual([
             {'type': 'mister_ini_add', 'variable': 'MultiDatabases/maldita-castilla',
              'target': {'Maldita Castilla': {
-                 'main': 'games/gmloader/MiSTer_Maldita',
+                 'main': '/media/fat/games/gmloader/platform/MiSTer_hybrid',
              }}},
         ], app.mister_ini_effects)
         info = self._execute_core_info('# Maldita Castilla MiSTer')
@@ -1904,7 +1888,7 @@ class TestSettingsScreenModel(unittest.TestCase):
 
         self.assertEqual('false', app.ui.get_value('MultiDatabases/disc-tools'))
         self.assertIn('Disc Tools requires an optical drive connected to your MiSTer.', app.confirms[0]['text'])
-        self.assertIn('Burning also requires blank writable discs.', app.confirms[0]['text'])
+        self.assertIn('Burning also requires writable discs; a used CD-RW is erased before burning.', app.confirms[0]['text'])
 
     def test_retroaccount_menu___lists_coin_op_integration_right_after_jotego___and_its_message_states_what_the_benefit_does(self):
         entries = self.model['items']['retroaccount_account_menu']['entries']
@@ -1926,7 +1910,7 @@ class TestSettingsScreenModel(unittest.TestCase):
 
         self.assertEqual('false', app.ui.get_value('MultiDatabases/shmup-deck'))
         self.assertEqual('red', app.confirms[0]['alert_level'])
-        self.assertIn("WARNING: Shmup Deck keeps a runtime on at all times on MiSTer's ARM processor, using about 25 MB of the ~500 MB of RAM available to Linux.", app.confirms[0]['text'])
+        self.assertIn("WARNING: Shmup Deck keeps a runtime on at all times on MiSTer's ARM processor, using about 14 to 18 MB of the ~500 MB of RAM available to Linux, and up to 25 MB while it rescans your games.", app.confirms[0]['text'])
         self.assertIn("This can affect the performance of other programs and even cores.", app.confirms[0]['text'])
 
     def test_other_dependency_confirmations___keep_the_default_alert_level(self):

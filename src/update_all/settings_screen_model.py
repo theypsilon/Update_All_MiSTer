@@ -816,7 +816,8 @@ def _manual_db_variables(): return {
 }
 
 
-# Published image counts from MiSTer_artwork_pack/PACK_FORMAT.md on 2026-10-05.
+# Published image counts from MiSTer_artwork_pack/PACK_FORMAT.md, checked against the
+# published databases on 2026-12-07.
 # The IDs and URL derivation are stable; these display-only counts are a snapshot.
 _ARTWORK_DATABASES = (
     # (Box Art db_id, system, Box Art images, Screenshots images, Title Screens images)
@@ -832,7 +833,7 @@ _ARTWORK_DATABASES = (
     ("chipster6502/artworkdb-fds", "FDS", 202, 200, 200),
     ("chipster6502/artworkdb-gameboy", "Game Boy", 1035, 1031, 1050),
     ("chipster6502/artworkdb-gba", "GBA", 1634, 1633, 1627),
-    ("chipster6502/artworkdb-gbc", "Game Boy Color", 958, 952, 958),
+    ("chipster6502/artworkdb-gbc", "Game Boy Color", 958, 957, 958),
     ("chipster6502/artworkdb-gamegear", "Game Gear", 382, 382, 382),
     ("chipster6502/artworkdb-genesis", "Genesis", 1012, 1005, 1008),
     ("chipster6502/artworkdb-intellivision", "Intellivision", 153, 153, 153),
@@ -1910,15 +1911,14 @@ def settings_screen_model():
                 },
                 {
                     "title": "# Unofficial Distribution",
-                    "description": "{unofficial_updater:enabled} Unofficial, early-access cores",
+                    "description": "{unofficial_updater:enabled} Unofficial, early-access arcade core",
                     "actions": {"uninstall": uninstall_db_action("unofficial_updater", "theypsilon_unofficial_distribution", "Unofficial Distribution"),
                         "ok": [{"type": "rotate_variable", "target": "unofficial_updater"}],
                         "info": [{
                             "ui": "message",
                             "header": "theypsilon Unofficial Distribution",
                             "text": [
-                                "Some unofficial and early-access cores:",
-                                "- zx48 (ZX Spectrum) from Kyp",
+                                "An unofficial, early-access arcade core:",
                                 "- Nemesis from GX400 Friends",
                                 " ",
                                 "Maintainer: theypsilon"
@@ -1987,8 +1987,8 @@ def settings_screen_model():
                             "ui": "message",
                             "header": "Y/C Builds",
                             "text": [
-                                "Forks with Y/C outputs for cores that don't",
-                                "support these outputs yet officially.",
+                                "Builds of console, computer and arcade cores",
+                                "with Y/C output.",
                                 " ",
                                 "Maintainer: MikeS11"
                             ],
@@ -2037,7 +2037,7 @@ def settings_screen_model():
                             "MMS2 GB Core",
                             [
                                 "MMS2 GB Core plays physical Game Boy and Game Boy Color cartridges.",
-                                "You can launch the MMS2 GB core from MiSTer's MMS2 folder.",
+                                "You can launch the MMS2 GB core from Load GB-GBC Cartridge in MiSTer's main menu.",
                                 "It requires a Heber Multisystem 2 with compatible cartridge hardware.",
                                 "Hold the USER button while inserting or removing a cartridge.",
                                 " ",
@@ -2056,7 +2056,7 @@ def settings_screen_model():
                                 "Hold the USER button while inserting",
                                 "or removing a cartridge.",
                                 " ",
-                                "You can launch the MMS2 GB core from MiSTer's MMS2 folder.",
+                                "You can launch the MMS2 GB core from Load GB-GBC Cartridge in MiSTer's main menu.",
                                 " ",
                                 "Maintainer: Heber-co-uk",
                             ],
@@ -2188,7 +2188,7 @@ def settings_screen_model():
                     "actions": {"uninstall": uninstall_db_action_for_id("MultiDatabases/maldita-castilla", "Maldita Castilla MiSTer", on_success=lambda then: [
                         {"type": "mister_ini_del", "immediate": True, "variable": "MultiDatabases/maldita-castilla",
                          "target": {
-                             "Maldita Castilla": {"main": "games/gmloader/MiSTer_Maldita"},
+                             "Maldita Castilla": {"main": None},
                          }},
                         *then,
                     ]),
@@ -2214,7 +2214,7 @@ def settings_screen_model():
                                         {"type": "rotate_variable", "target": "MultiDatabases/maldita-castilla"},
                                         {"type": "mister_ini_add", "variable": "MultiDatabases/maldita-castilla",
                                          "target": {
-                                             "Maldita Castilla": {"main": "games/gmloader/MiSTer_Maldita"},
+                                             "Maldita Castilla": {"main": "/media/fat/games/gmloader/platform/MiSTer_hybrid"},
                                          }},
                                         {"type": "navigate", "target": "back"},
                                     ]},
@@ -2296,7 +2296,7 @@ def settings_screen_model():
                             "MultiDatabases/dreamster",
                             "DreamSTer",
                             [
-                                "DreamSTer is an experimental Dreamcast emulator that runs in software rather than in the FPGA.",
+                                "DreamSTer is an experimental Dreamcast emulator that runs the console's processor in software and renders its graphics in the FPGA.",
                                 "You can launch DreamSTer from MiSTer's Scripts folder.",
                                 " ",
                                 "DreamSTer requires Dreamcast BIOS files.",
@@ -2310,9 +2310,9 @@ def settings_screen_model():
                             "ui": "message",
                             "header": "DreamSTer",
                             "text": [
-                                "DreamSTer is an experimental Dreamcast emulator that runs in software rather than in the FPGA.",
+                                "DreamSTer is an experimental Dreamcast emulator that runs the console's processor in software and renders its graphics in the FPGA.",
                                 " ",
-                                "Enabling this database installs the DreamSTer emulator, including its launcher, TUI, and minicast runtime.",
+                                "Enabling this database installs the DreamSTer emulator, including its launcher, TUI, minicast runtime and polly2-rtl FPGA renderer.",
                                 "Its game browser lets you browse and launch supported Dreamcast games directly on MiSTer, with experimental compatibility.",
                                 " ",
                                 "You can launch DreamSTer from MiSTer's Scripts folder.",
@@ -2595,10 +2595,13 @@ def settings_screen_model():
                             "MultiDatabases/3s-arm",
                             "3S-ARM",
                             [
-                                "3S-ARM is a native port of the PlayStation 2 version of Street Fighter III: 3rd Strike that runs in software rather than in the FPGA.",
+                                "3S-ARM is a native port of Street Fighter III: 3rd Strike that runs in software rather than in the FPGA.",
                                 "You can launch 3S-ARM from MiSTer's Other folder.",
                                 " ",
-                                "3S-ARM requires SF33RD.AFS from your own PlayStation 2 copy of the game.",
+                                "3S-ARM requires the sfiii3.zip CPS-3 arcade romset.",
+                                "Copy it to:",
+                                "games/mame/",
+                                "SF33RD.AFS from your own PlayStation 2 copy of the game is optional and adds the arranged soundtrack.",
                                 "Copy it to:",
                                 "games/3s-arm/resources/SF33RD.AFS",
                                 " ",
@@ -2615,13 +2618,13 @@ def settings_screen_model():
                             "ui": "message",
                             "header": "3S-ARM",
                             "text": [
-                                "3S-ARM is a native port of the PlayStation 2 version of Street Fighter III: 3rd Strike that runs in software rather than in the FPGA.",
+                                "3S-ARM is a native port of Street Fighter III: 3rd Strike that runs in software rather than in the FPGA.",
                                 " ",
                                 "Enabling this database installs the 3rd Strike runtime, MiSTer launcher, and display core.",
                                 "You can launch and play Street Fighter III: 3rd Strike directly from MiSTer's main menu.",
                                 " ",
                                 "You can launch 3S-ARM from MiSTer's Other folder.",
-                                "You must manually add game data from your own PlayStation 2 copy before playing.",
+                                "You must manually add the sfiii3.zip arcade romset before playing.",
                                 " ",
                                 "Maintainer: kimchiman52",
                             ],
@@ -2900,7 +2903,7 @@ def settings_screen_model():
                                 "MiSTer Monitor shows your MiSTer's live status on a separate screen.",
                                 "You must get a compatible screen; the chipster6502/MiSTer_monitor repository at GitHub explains which one to get and how to set it up.",
                                 " ",
-                                "Enabling this database installs the monitor server, its launcher and uninstall scripts, and RetroAchievements helpers.",
+                                "Enabling this database installs the monitor server, its launcher and uninstall scripts, RetroAchievements helpers, and the firmware updates your display installs over WiFi.",
                                 "You can watch the loaded game's artwork, RetroAchievements progress, and live system stats in real time.",
                                 " ",
                                 "If you're installing MiSTer Monitor for the first time, run MiSTer_Monitor from the Scripts menu once after Update All finishes.",
@@ -2923,8 +2926,9 @@ def settings_screen_model():
                                 "MiSTer Hi-Fi is a controller-first music player.",
                                 "You can launch MiSTer Hi-Fi from MiSTer's Scripts folder.",
                                 " ",
-                                "MiSTer Hi-Fi requires your own music files, on the SD card or a USB drive.",
-                                "You browse to them inside MiSTer Hi-Fi, which opens at the root of each drive.",
+                                "MiSTer Hi-Fi requires your own music or internet radio stream URLs.",
+                                "It plays music from the SD card, USB drives, SMB shares and Plex, Jellyfin or Emby servers.",
+                                "You browse drives inside MiSTer Hi-Fi, which opens at the root of each one, and set up shares, servers and radio streams in the Source Settings of its Web Remote.",
                                 "Audio CD playback requires an optical drive connected to your MiSTer.",
                                 " ",
                                 "Maintainer: Anime0t4ku",
@@ -2936,12 +2940,12 @@ def settings_screen_model():
                             "text": [
                                 "MiSTer Hi-Fi is a controller-first music player.",
                                 " ",
-                                "Enabling this database installs the MiSTer Hi-Fi player, its launcher, and a network share configuration template.",
-                                "You can play MP3, FLAC and WAV files, M3U playlists and Audio CDs, with album artwork, a spectrum visualizer, a 5-band equalizer and OLED mode.",
+                                "Enabling this database installs the MiSTer Hi-Fi player, its launcher, and configuration templates for SMB shares, Plex, Jellyfin, Emby and internet radio.",
+                                "You can play MP3, FLAC, WAV, Ogg Vorbis and M4A files, M3U playlists, Audio CDs and CD images, and stream from SMB shares, Plex, Jellyfin, Emby and internet radio, with album artwork, visualizers, a 5-band equalizer and OLED mode.",
                                 "Audio CD playback requires an optical drive connected to your MiSTer.",
                                 " ",
                                 "You can launch MiSTer Hi-Fi from MiSTer's Scripts folder.",
-                                "You must manually add the music you want to play.",
+                                "You must manually add the music you want to play, or set up your shares, servers or radio streams.",
                                 " ",
                                 "Maintainer: Anime0t4ku",
                             ],
@@ -3001,7 +3005,7 @@ def settings_screen_model():
                                 "You can launch Disc Tools from MiSTer's Scripts folder.",
                                 " ",
                                 "Disc Tools requires an optical drive connected to your MiSTer.",
-                                "Burning also requires blank writable discs.",
+                                "Burning also requires writable discs; a used CD-RW is erased before burning.",
                                 " ",
                                 "Maintainer: Anime0t4ku",
                             ],
@@ -3017,7 +3021,7 @@ def settings_screen_model():
                                 "Rips are read in raw DAO mode, so mixed-mode discs and CD audio tracks are preserved.",
                                 " ",
                                 "You can launch Disc Tools from MiSTer's Scripts folder.",
-                                "You must manually supply an optical drive and blank writable discs for burning.",
+                                "You must manually supply an optical drive, and writable discs for burning.",
                                 "CHD conversion runs on MiSTer's ARM CPU, where it can take longer than the rip or burn itself.",
                                 " ",
                                 "Maintainer: Anime0t4ku",
@@ -3037,7 +3041,7 @@ def settings_screen_model():
                                 "Shmup Deck is a flyer-wall launcher for shoot 'em ups, served from your MiSTer to your phone.",
                                 "Your MiSTer must be connected to the same network as your phone.",
                                 " ",
-                                "WARNING: Shmup Deck keeps a runtime on at all times on MiSTer's ARM processor, using about 25 MB of the ~500 MB of RAM available to Linux.",
+                                "WARNING: Shmup Deck keeps a runtime on at all times on MiSTer's ARM processor, using about 14 to 18 MB of the ~500 MB of RAM available to Linux, and up to 25 MB while it rescans your games.",
                                 "This can affect the performance of other programs and even cores.",
                                 " ",
                                 "Run the shmup_deck script once from MiSTer's Scripts folder to start the service and register it at boot, then open http://shmupdeck.local on your phone.",
@@ -3054,7 +3058,7 @@ def settings_screen_model():
                                 "Your MiSTer must be connected to the same network as your phone.",
                                 " ",
                                 "Enabling this database installs the Shmup Deck service, its web app, and its launcher.",
-                                "You can browse 178 arcade shooters as a flyer wall on your phone and tap one to load it on your MiSTer, with shared favourites, play statistics, and a checklist of the MRAs, cores and ROM zips each game still needs.",
+                                "You can browse more than 300 arcade shooters as a flyer wall on your phone and tap one to load it on your MiSTer, with shareable decks, play statistics, and a checklist of the MRAs, cores and ROM zips each game still needs.",
                                 " ",
                                 "Run the shmup_deck script once from MiSTer's Scripts folder to start the service and register it at boot, then open http://shmupdeck.local on your phone.",
                                 " ",
@@ -3185,7 +3189,6 @@ def settings_screen_model():
             "variables": {
                 "Ranny-Snice/Ranny-Snice-Wallpapers": {"group": "db", "default": "false", "values": ["false", "true"]},
                 "uberyoji_mister_boot_roms_mgl": {"group": "db", "default": "false", "values": ["false", "true"]},
-                "Dinierto/MiSTer-GBA-Borders": {"group": "db", "default": "false", "values": ["false", "true"]},
                 "rannysnice_wallpapers_filter": {"group": "rannysnice_wallpapers", "default": "ar16-9", "values": ["ar16-9", "ar4-3", "all"]},
             },
             "entries": [
@@ -3240,27 +3243,6 @@ def settings_screen_model():
                                 "While playing a game, open the in-game OSD to view its installed manual.",
                                 " ",
                                 "Maintainer: Moondandy",
-                            ],
-                        }],
-                    }
-                },
-                {
-                    "title": "# Dinierto GBA Borders",
-                    "description": "{Dinierto/MiSTer-GBA-Borders:enabled} Borders for the GBA Core",
-                    "actions": {
-                        "uninstall": uninstall_db_action_for_id(
-                            "Dinierto/MiSTer-GBA-Borders", "Dinierto GBA Borders"),
-                        "ok": [{"type": "rotate_variable", "target": "Dinierto/MiSTer-GBA-Borders"}],
-                        "toggle": [{"type": "rotate_variable", "target": "Dinierto/MiSTer-GBA-Borders"}],
-                        "info": [{
-                            "ui": "message",
-                            "header": "Dinierto GBA Borders",
-                            "text": [
-                                "This database installs community-made borders and borders extracted from the Game Boy Player for MiSTer's GBA core.",
-                                "The border files are installed in games/GBA/Borders/.",
-                                "In the GBA core's OSD, open Video & Audio and set Borders to On to display them.",
-                                " ",
-                                "Maintainer: Dinierto",
                             ],
                         }],
                     }
