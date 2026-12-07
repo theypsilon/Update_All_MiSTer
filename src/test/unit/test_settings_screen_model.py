@@ -68,7 +68,7 @@ _TOOLS_DATABASE_TITLES = {
 _SOFTWARE_DATABASE_TITLES = _HYBRID_CORE_TITLES | _TOOLS_DATABASE_TITLES
 
 _FILE_DEPENDENT_CORE_PATHS = {
-    '# Paprium MegaDrive': ('MultiDatabases/paprium', ('games/PapriumMD/',)),
+    '# Paprium MegaDrive': ('MultiDatabases/paprium', ('games/PapriumMD/Paprium.md',)),
     '# MegaVGMDrive': ('MultiDatabases/megavgmdrive', ('games/MegaVGMDrive/',)),
     '# DreamSTer': ('MultiDatabases/dreamster', ('games/Dreamcast/',)),
     '# NDS4MiSTer': ('nds4mister', ('games/NDS/',)),
@@ -156,7 +156,7 @@ _DATABASE_MAINTAINERS = {
     '# Arcade Offset': 'Toya',
     '# LLAPI Forks Folder': 'MiSTer-LLAPI',
     '# Y/C Builds': 'MikeS11',
-    '# Paprium MegaDrive': 'Pezz82',
+    '# Paprium MegaDrive': 'thekoalakoa',
     '# MMS2 GB Core': 'Heber-co-uk',
     '# Alt Cores': 'Moondandy',
     '# Dual RAM Console Cores': 'TheJesusFish',
@@ -209,7 +209,7 @@ _FILE_DEPENDENT_CORE_EXPERIENCE_PHRASES = {
 }
 
 _FILE_DEPENDENT_CORE_MANUAL_CONTENT_PHRASES = {
-    '# Paprium MegaDrive': 'add your own Paprium game and WAV soundtrack files manually',
+    '# Paprium MegaDrive': 'add your own copy of Paprium manually',
     '# MegaVGMDrive': 'manually add the VGM music files',
     '# DreamSTer': 'add Dreamcast BIOS and game files manually',
     '# NDS4MiSTer': 'manually add your own uncompressed Nintendo DS games',
@@ -1806,7 +1806,10 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual([], app.messages)
         self.assertEqual([], app.mister_ini_effects)
         info = self._execute_core_info('# Paprium MegaDrive')
-        self.assertIn("FPGA core fork of MiSTer's Mega Drive core", ' '.join(info.messages[0]['text']))
+        text = ' '.join(info.messages[0]['text'])
+        self.assertIn('Standalone FPGA Mega Drive core built for Paprium.', text)
+        self.assertIn('Its launcher loads the Little-Man Firmware and then your ROM if it is named Paprium.md; otherwise, pick your ROM from the OSD.', text)
+        self.assertNotIn('WAV', text)
 
     def test_cifs_scripts_entry___is_immediately_below_anime0t4ku_mister_scripts(self):
         titles = [entry.get('title') for entry in self.model['items']['tools_and_scripts_menu']['entries']]
