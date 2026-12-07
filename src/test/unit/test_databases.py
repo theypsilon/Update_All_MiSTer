@@ -138,6 +138,16 @@ class TestDatabases(unittest.TestCase):
         self.assertEqual('https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/cifs-scripts/db.json', db.db_url)
         self.assertEqual('CIFS Scripts', db.title)
 
+    def test_nds4mister___uses_the_db_id_and_url_published_by_its_repository(self):
+        db = all_dbs('').NDS4MISTER
+
+        self.assertEqual('nds4mister', db.db_id)
+        self.assertEqual(
+            'https://raw.githubusercontent.com/SplashDev88/NDS4MiSTer/downloader/db.json',
+            db.db_url,
+        )
+        self.assertEqual('NDS4MiSTer', db.title)
+
     def test_diablo___uses_multidatabases_publication(self):
         db = all_dbs('').DIABLO
 

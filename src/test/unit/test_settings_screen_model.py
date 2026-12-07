@@ -42,6 +42,7 @@ from update_all.ui_model_utilities import gather_variable_declarations, dynamic_
 _HYBRID_CORE_TITLES = {
     '# MiSTer Frontier',
     '# DreamSTer',
+    '# NDS4MiSTer',
     '# Sonic Mania MiSTer',
     '# MiSTer Duke3D',
     '# MiSTer Quake',
@@ -70,6 +71,7 @@ _FILE_DEPENDENT_CORE_PATHS = {
     '# Paprium MegaDrive': ('MultiDatabases/paprium', ('games/PapriumMD/',)),
     '# MegaVGMDrive': ('MultiDatabases/megavgmdrive', ('games/MegaVGMDrive/',)),
     '# DreamSTer': ('MultiDatabases/dreamster', ('games/Dreamcast/',)),
+    '# NDS4MiSTer': ('nds4mister', ('games/NDS/',)),
     '# Sonic Mania MiSTer': ('MultiDatabases/sonic-mania', ('games/sonic-mania/Data.rsdk',)),
     '# MiSTer Duke3D': ('MultiDatabases/duke3d', ('games/DUKE3D/duke3d.grp',)),
     '# MiSTer Quake': ('MultiDatabases/mister-quake', ('games/quake/id1/',)),
@@ -109,6 +111,7 @@ _SOFTWARE_DATABASE_VARIABLES = {
 
 _HYBRID_CORE_OUTSIDE_FPGA_DESCRIPTIONS = {
     '# DreamSTer': 'DreamSTer is an experimental Dreamcast emulator that runs in software rather than in the FPGA.',
+    '# NDS4MiSTer': "NDS4MiSTer is an experimental Nintendo DS core that runs the DS processors and sound in the FPGA, while MiSTer's ARM processor renders the graphics, with FPGA acceleration for part of the 3D.",
     '# Sonic Mania MiSTer': 'Sonic Mania runs as a native recompilation of its reverse-engineered engine, in software rather than in the FPGA.',
     '# MiSTer Duke3D': 'MiSTer Duke3D is a native engine port that runs in software rather than in the FPGA.',
     '# MiSTer Quake': 'MiSTer Quake is a native engine port that runs in software rather than in the FPGA.',
@@ -159,6 +162,7 @@ _DATABASE_MAINTAINERS = {
     '# Dual RAM Console Cores': 'TheJesusFish',
     '# MegaVGMDrive': 'dai-VGM',
     '# DreamSTer': 'skmp',
+    '# NDS4MiSTer': 'SplashDev88',
     '# Sonic Mania MiSTer': 'kimchiman52',
     '# MiSTer Duke3D': 'neofreno',
     '# MiSTer Quake': 'neofreno',
@@ -186,6 +190,7 @@ _FILE_DEPENDENT_CORE_EXPERIENCE_PHRASES = {
     '# Paprium MegaDrive': "lets you play Paprium from MiSTer's main menu",
     '# MegaVGMDrive': 'hardware jukebox',
     '# DreamSTer': 'browse and launch supported Dreamcast games',
+    '# NDS4MiSTer': 'play Nintendo DS games with both screens',
     '# Sonic Mania MiSTer': 'launch and play Sonic Mania',
     '# MiSTer Duke3D': 'launch and play Duke Nukem 3D',
     '# MiSTer Quake': 'launch and play Quake',
@@ -207,6 +212,7 @@ _FILE_DEPENDENT_CORE_MANUAL_CONTENT_PHRASES = {
     '# Paprium MegaDrive': 'add your own Paprium game and WAV soundtrack files manually',
     '# MegaVGMDrive': 'manually add the VGM music files',
     '# DreamSTer': 'add Dreamcast BIOS and game files manually',
+    '# NDS4MiSTer': 'manually add your own uncompressed Nintendo DS games',
     '# Sonic Mania MiSTer': 'manually add game data from your own Sonic Mania installation',
     '# MiSTer Duke3D': 'manually add game data from your own Duke Nukem 3D installation',
     '# MiSTer Quake': 'manually add game data from your own Quake installation',
@@ -566,6 +572,7 @@ class TestSettingsScreenModel(unittest.TestCase):
             '# MiSTer Frontier': ('MiSTerOrganize/MiSTer_Frontier', 'MiSTerOrganize/MiSTer_Frontier'),
             '# Maldita Castilla MiSTer': ('MultiDatabases/maldita-castilla', 'MultiDatabases/maldita-castilla'),
             '# DreamSTer': ('MultiDatabases/dreamster', 'MultiDatabases/dreamster'),
+            '# NDS4MiSTer': ('nds4mister', 'nds4mister'),
             '# Sonic Mania MiSTer': ('MultiDatabases/sonic-mania', 'MultiDatabases/sonic-mania'),
             '# MiSTer Duke3D': ('MultiDatabases/duke3d', 'MultiDatabases/duke3d'),
             '# MiSTer Quake': ('MultiDatabases/mister-quake', 'MultiDatabases/mister-quake'),
@@ -1296,6 +1303,7 @@ class TestSettingsScreenModel(unittest.TestCase):
             'MultiDatabases/maldita-castilla',
             'MultiDatabases/sonic-mania',
             'MultiDatabases/dreamster',
+            'nds4mister',
             'MultiDatabases/duke3d',
             'MultiDatabases/mister-quake',
             'MultiDatabases/diablo',
@@ -1308,6 +1316,7 @@ class TestSettingsScreenModel(unittest.TestCase):
             '# Maldita Castilla MiSTer',
             '# Sonic Mania MiSTer',
             '# DreamSTer',
+            '# NDS4MiSTer',
             '# MiSTer Duke3D',
             '# MiSTer Quake',
             '# Diablo MiSTer',
@@ -1320,6 +1329,7 @@ class TestSettingsScreenModel(unittest.TestCase):
             '{MultiDatabases/maldita-castilla:enabled} Ready-to-play arcade action game',
             '{MultiDatabases/sonic-mania:enabled} Sonic Mania native port',
             '{MultiDatabases/dreamster:enabled} Experimental Dreamcast emulator',
+            '{nds4mister:enabled} Experimental Nintendo DS core',
             '{MultiDatabases/duke3d:enabled} Duke Nukem 3D engine port',
             '{MultiDatabases/mister-quake:enabled} Quake engine port',
             '{MultiDatabases/diablo:enabled} Diablo and Hellfire engine port',
@@ -1378,6 +1388,11 @@ class TestSettingsScreenModel(unittest.TestCase):
             '# DreamSTer',
             'MultiDatabases/dreamster',
             "You can launch DreamSTer from MiSTer's Scripts folder.",
+        )
+        self._assert_core_menu_location(
+            '# NDS4MiSTer',
+            'nds4mister',
+            "You can launch NDS4MiSTer from MiSTer's Scripts folder.",
         )
         self._assert_core_menu_location(
             '# Sonic Mania MiSTer',
@@ -1589,6 +1604,13 @@ class TestSettingsScreenModel(unittest.TestCase):
         info = self._execute_core_info('# DreamSTer')
         self.assertEqual('DreamSTer', info.messages[0]['header'])
         self.assertIn('minicast', ' '.join(info.messages[0]['text']))
+
+    def test_nds4mister_entry___when_yes_is_selected___enables_without_mister_ini_edits(self):
+        app = self._execute_multidatabase_action('# NDS4MiSTer', 'nds4mister', 'false', confirm_action_title='Yes')
+
+        self.assertEqual('true', app.ui.get_value('nds4mister'))
+        self.assertEqual([], app.messages)
+        self.assertEqual([], app.mister_ini_effects)
 
     def test_dreamster_entry___when_disabling___rotates_without_message(self):
         app = self._execute_multidatabase_action('# DreamSTer', 'MultiDatabases/dreamster', 'true')

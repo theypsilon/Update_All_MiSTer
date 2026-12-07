@@ -130,6 +130,7 @@ class AllDBs:
 
         # HYBRID CORES
         self.MISTER_FRONTIER = Database(db_id='MiSTerOrganize/MiSTer_Frontier', db_url='https://raw.githubusercontent.com/MiSTerOrganize/MiSTer_Frontier/db/db.json.zip', title='MiSTer Frontier')
+        self.NDS4MISTER = Database(db_id='nds4mister', db_url='https://raw.githubusercontent.com/SplashDev88/NDS4MiSTer/downloader/db.json', title='NDS4MiSTer')
 
         # MULTIDATABASES
         self.CIFS_SCRIPTS = Database(db_id='MultiDatabases/cifs-scripts', db_url='https://raw.githubusercontent.com/theypsilon/MultiDatabases_MiSTer/db/cifs-scripts/db.json', title='CIFS Scripts')
