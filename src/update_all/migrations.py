@@ -20,7 +20,7 @@ from update_all.store_migrator import Migration
 
 
 def migrations() -> list[Migration]:
-    return [migration_v1, migration_v2, migration_v3, migration_v4, migration_v5, migration_v6, migration_v7, migration_v8, migration_v9, migration_v10, migration_v11, migration_v12, migration_v13, migration_v14, migration_v15, migration_v16]
+    return [migration_v1, migration_v2, migration_v3, migration_v4, migration_v5, migration_v6, migration_v7, migration_v8, migration_v9, migration_v10, migration_v11, migration_v12, migration_v13, migration_v14, migration_v15, migration_v16, migration_v17]
 
 def migration_v1(local_store) -> None:
     """create arcade_names_txt field"""
@@ -105,3 +105,8 @@ def migration_v16(local_store) -> None:
     """create artwork screenshots and titles selector state"""
     local_store['chipster6502_artwork_screenshots_dbs_general_selector'] = False
     local_store['chipster6502_artwork_titles_dbs_general_selector'] = False
+
+def migration_v17(local_store) -> None:
+    """create advisories and news fields"""
+    local_store['advisories'] = {'ack': [], 'enabled': True}
+    local_store['news'] = {'seen': 0, 'enabled': True}

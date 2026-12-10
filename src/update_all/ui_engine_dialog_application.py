@@ -18,7 +18,7 @@
 import abc
 from typing import Dict, Any, Optional, Union, List, Callable
 
-from update_all.ui_engine import EffectChain, ProcessKeyResult, UiSection, Interpolator, UiSectionFactory
+from update_all.ui_engine import Condition, EffectChain, ProcessKeyResult, UiSection, Interpolator, UiSectionFactory
 from update_all.ui_model_utilities import Key
 
 
@@ -316,11 +316,11 @@ class _Menu(UiSection):
         if key == Key.UP:
             self._last_hotkey = None
             self._state.navigate_up()
-            self._clamp_to_active_action()
+            self._clamp_to_active_action(actions)
         elif key == Key.DOWN:
             self._last_hotkey = None
             self._state.navigate_down()
-            self._clamp_to_active_action()
+            self._clamp_to_active_action(actions)
         elif key == Key.LEFT:
             self._last_hotkey = None
             self._navigate_active_left(actions)
@@ -331,7 +331,7 @@ class _Menu(UiSection):
             return _make_action_effect_chain(self._data, self._state, actions)
         elif key in self._hotkeys:
             self._navigate_hotkey(key)
-            self._clamp_to_active_action()
+            self._clamp_to_active_action(actions)
         elif key == Key.NONE and 'on_idle' in self._data:
             return EffectChain(self._data['on_idle'])
         elif key != Key.NONE:
@@ -353,7 +353,7 @@ class _Menu(UiSection):
         # A symbol slot is part of the row only if at least one entry of the menu
         # would render it active; the holes for the other entries are what keeps the
         # row layout stable. Entries where the action is missing or its 'if'
-        # evaluates false do not count as active.
+        # does not hold do not count as active.
         return [action for action in self._data['actions'] if self._is_slot_visible(action)]
 
     def _is_slot_visible(self, action):
@@ -368,7 +368,8 @@ class _Menu(UiSection):
             return False
 
         if isinstance(entry_action, dict):
-            return self._interpolator.get_value(_conditional_action_condition(entry_action, symbol)) == 'true'
+            # While there is no telling whether its condition holds, it stays out.
+            return self._interpolator.check(_conditional_action_condition(entry_action, symbol)) is True
 
         return True
 
@@ -395,9 +396,10 @@ class _Menu(UiSection):
 
     def _ensure_selected_action_selectable(self, actions):
         # Runs on every render. When we come back to the menu after an action
-        # changed a condition (e.g. uninstalling a db flips its '..._installed'
-        # variable to false), the previously selected action can turn into an
-        # inactive hole for the current entry, or drop out of the row entirely.
+        # changed what a condition tells (e.g. uninstalling a db makes the "if"
+        # of its uninstall action stop holding), the previously selected action
+        # can turn into an inactive hole for the current entry, or drop out of
+        # the row entirely.
         # Rather than leaving the cursor stranded on the empty slot, snap it to the
         # first selectable action. Normal navigation always keeps the cursor on an
         # active action, so this only fires after such an out-of-band state change.
@@ -410,8 +412,8 @@ class _Menu(UiSection):
                 return
         self._state.reset_lateral_position(0)
 
-    def _clamp_to_active_action(self):
-        actions = self._visible_actions()
+    def _clamp_to_active_action(self, actions):
+        # The actions of the row are the ones it was painted with: moving across the entries changes none of them.
         pos = self._state.lateral_position()
         if pos >= len(actions):
             self._state.reset_lateral_position(max(0, len(actions) - 1))
@@ -489,9 +491,9 @@ def _conditional_action_chain(action: Dict[str, Any], symbol: str) -> List[Dict[
     return action['chain']
 
 
-def _conditional_action_condition(action: Dict[str, Any], symbol: str) -> str:
+def _conditional_action_condition(action: Dict[str, Any], symbol: str) -> Condition:
     # Actions are either plain chains (lists) or conditional actions: a dict with
-    # exactly an "if" variable and a "chain" of effects. Anything else is a model bug.
-    if action.get('if') is None or not isinstance(action.get('chain'), list):
-        raise ValueError(f'Conditional action "{symbol}" must be a dict with "if" and a "chain" of effects.')
+    # exactly an "if" condition and a "chain" of effects. Anything else is a model bug.
+    if not isinstance(action.get('if'), dict) or not isinstance(action.get('chain'), list):
+        raise ValueError(f'Conditional action "{symbol}" must be a dict with an "if" condition and a "chain" of effects.')
     return action['if']

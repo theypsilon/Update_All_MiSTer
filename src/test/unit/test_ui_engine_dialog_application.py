@@ -82,7 +82,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
 
     def test_menu___when_another_entry_activates_the_action___hole_keeps_the_layout(self):
         drawer = _Drawer([Key.NONE])
-        section = _two_entry_new_action_section(drawer, 'true')
+        section = _two_entry_new_action_section(drawer, True)
 
         section.process_key()
 
@@ -90,7 +90,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
 
     def test_menu___when_no_entry_activates_the_action___there_is_no_hole(self):
         drawer = _Drawer([Key.NONE])
-        section = _two_entry_new_action_section(drawer, 'false')
+        section = _two_entry_new_action_section(drawer, False)
 
         section.process_key()
 
@@ -98,7 +98,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
 
     def test_menu___hole_is_skipped_by_lateral_navigation(self):
         drawer = _Drawer([Key.RIGHT, Key.ENTER])
-        section = _two_entry_new_action_section(drawer, 'true')
+        section = _two_entry_new_action_section(drawer, True)
 
         section.process_key()
         result = section.process_key()
@@ -106,9 +106,9 @@ class TestUiEngineDialogApplication(unittest.TestCase):
         self.assertIsInstance(result, EffectChain)
         self.assertEqual([{'type': 'navigate', 'target': 'back'}], result.chain)
 
-    def test_menu___conditional_action_is_shown_when_its_variable_is_true(self):
+    def test_menu___conditional_action_is_shown_when_its_condition_holds(self):
         drawer = _Drawer([Key.NONE])
-        section = _conditional_menu_section(drawer, 'true')
+        section = _conditional_menu_section(drawer, True)
 
         section.process_key()
 
@@ -124,7 +124,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
                 'description': '',
                 'actions': {
                     'ok': [{'type': 'navigate', 'target': 'alpha'}],
-                    'uninstall': {'if': 'alpha_db_installed', 'chain': [{'type': 'rotate_variable', 'target': 'alpha_db'}]},
+                    'uninstall': {'if': _condition('alpha_db_installed'), 'chain': [{'type': 'rotate_variable', 'target': 'alpha_db'}]},
                 },
             }],
             'actions': [
@@ -133,7 +133,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
             ],
         }
         section = DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-            'menu', data, _ValuesInterpolator({'alpha_db_installed': 'true'}))
+            'menu', data, _AnsweringInterpolator({'alpha_db_installed': True}))
 
         section.process_key()
 
@@ -156,7 +156,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
                     'ok': [{'type': 'navigate', 'target': 'select'}],
                     'info': [{'type': 'navigate', 'target': 'info'}],
                     'uninstall': {
-                        'if': 'alpha_db_installed',
+                        'if': _condition('alpha_db_installed'),
                         'chain': [{'type': 'navigate', 'target': 'uninstall'}],
                     },
                 },
@@ -168,7 +168,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
             ],
         }
         section = DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-            'menu', data, _ValuesInterpolator({'alpha_db_installed': 'true'}))
+            'menu', data, _AnsweringInterpolator({'alpha_db_installed': True}))
 
         section.process_key()
         section.process_key()
@@ -194,7 +194,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
                 'actions': {
                     'ok': [],
                     'uninstall_all': {
-                        'if': 'manuals_installed',
+                        'if': _condition('manuals_installed'),
                         'chain': [{'type': 'navigate', 'target': 'back'}],
                     },
                 },
@@ -205,7 +205,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
             ],
         }
         section = DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-            'menu', data, _ValuesInterpolator({'manuals_installed': 'true'}))
+            'menu', data, _AnsweringInterpolator({'manuals_installed': True}))
 
         section.process_key()
 
@@ -224,7 +224,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
                 'description': '',
                 'actions': {
                     'ok': [{'type': 'navigate', 'target': 'alpha'}],
-                    'uninstall': {'if': 'alpha_db_installed', 'chain': [{'type': 'rotate_variable', 'target': 'alpha_db'}]},
+                    'uninstall': {'if': _condition('alpha_db_installed'), 'chain': [{'type': 'rotate_variable', 'target': 'alpha_db'}]},
                 },
             }],
             'actions': [
@@ -233,24 +233,51 @@ class TestUiEngineDialogApplication(unittest.TestCase):
             ],
         }
         section = DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-            'menu', data, _ValuesInterpolator({'alpha_db_installed': 'false'}))
+            'menu', data, _AnsweringInterpolator({'alpha_db_installed': False}))
 
         section.process_key()
 
         self.assertEqual([('Select', True, True), ('Back', True, False)], drawer.rendered_actions)
 
-    def test_menu___conditional_action_is_hidden_when_its_variable_is_false(self):
+    def test_menu___conditional_action_is_hidden_when_its_condition_does_not_hold(self):
         drawer = _Drawer([Key.NONE])
-        section = _conditional_menu_section(drawer, 'false')
+        section = _conditional_menu_section(drawer, False)
 
         section.process_key()
 
         self.assertNotIn('New', [action[0] for action in drawer.rendered_actions])
         self.assertEqual(['Select', 'Back'], [action[0] for action in drawer.rendered_actions])
 
+    def test_menu___conditional_action_is_hidden_while_there_is_no_telling_whether_its_condition_holds(self):
+        drawer = _Drawer([Key.NONE])
+        section = _conditional_menu_section(drawer, None)
+
+        section.process_key()
+
+        self.assertEqual(['Select', 'Back'], [action[0] for action in drawer.rendered_actions])
+
+    def test_menu___conditional_action_with_a_variable_for_its_condition___raises_a_clear_error(self):
+        drawer = _Drawer([Key.NONE])
+        data = {
+            'ui': 'menu',
+            'header': 'Menu',
+            'entries': [_entry('# Alpha', 'alpha')],
+            'actions': [
+                {'title': 'Select', 'type': 'symbol', 'symbol': 'ok'},
+                {'title': 'New', 'type': 'symbol', 'symbol': 'new'},
+            ],
+        }
+        data['entries'][0]['actions']['new'] = {'if': 'alpha_installed', 'chain': [{'type': 'navigate', 'target': 'back'}]}
+        section = DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section('menu', data, _AnsweringInterpolator({'alpha_installed': True}))
+
+        with self.assertRaises(ValueError) as ctx:
+            section.process_key()
+
+        self.assertIn('Conditional action "new"', str(ctx.exception))
+
     def test_menu___conditional_action_runs_its_target_chain_when_selected(self):
         drawer = _Drawer([Key.RIGHT, Key.ENTER])
-        section = _conditional_menu_section(drawer, 'true')
+        section = _conditional_menu_section(drawer, True)
 
         section.process_key()
         result = section.process_key()
@@ -282,7 +309,7 @@ class TestUiEngineDialogApplication(unittest.TestCase):
 
     def test_menu___hidden_action_is_skipped_by_lateral_navigation(self):
         drawer = _Drawer([Key.RIGHT, Key.ENTER])
-        section = _conditional_menu_section(drawer, 'false')
+        section = _conditional_menu_section(drawer, False)
 
         section.process_key()
         result = section.process_key()
@@ -292,9 +319,9 @@ class TestUiEngineDialogApplication(unittest.TestCase):
 
     def test_menu___when_selected_action_turns_into_an_inactive_hole___cursor_snaps_to_first_action(self):
         # Other entries keep the 'new' slot in the row, so it stays visible as a
-        # hole for the current entry once its condition flips to false (mirrors
+        # hole for the current entry once its condition stops holding (mirrors
         # uninstalling a db while other installed dbs remain in the menu).
-        values = {'alpha_installed': 'true', 'beta_installed': 'true'}
+        answers = {'alpha_installed': True, 'beta_installed': True}
         drawer = _Drawer([Key.RIGHT, Key.NONE, Key.NONE])
         data = {
             'ui': 'menu',
@@ -302,11 +329,11 @@ class TestUiEngineDialogApplication(unittest.TestCase):
             'entries': [
                 {'title': '# Alpha', 'description': '', 'actions': {
                     'ok': [{'type': 'navigate', 'target': 'alpha'}],
-                    'new': {'if': 'alpha_installed', 'chain': [{'type': 'navigate', 'target': 'back'}]},
+                    'new': {'if': _condition('alpha_installed'), 'chain': [{'type': 'navigate', 'target': 'back'}]},
                 }},
                 {'title': '# Beta', 'description': '', 'actions': {
                     'ok': [{'type': 'navigate', 'target': 'beta'}],
-                    'new': {'if': 'beta_installed', 'chain': [{'type': 'navigate', 'target': 'back'}]},
+                    'new': {'if': _condition('beta_installed'), 'chain': [{'type': 'navigate', 'target': 'back'}]},
                 }},
             ],
             'actions': [
@@ -315,13 +342,13 @@ class TestUiEngineDialogApplication(unittest.TestCase):
             ],
         }
         section = DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-            'menu', data, _ValuesInterpolator(values))
+            'menu', data, _AnsweringInterpolator(answers))
 
         section.process_key()  # renders with cursor on 'Select', then consumes RIGHT
         section.process_key()  # renders with cursor now on the (active) 'New' action
         self.assertEqual(('New', True, True), drawer.rendered_actions[1])
 
-        values['alpha_installed'] = 'false'  # Alpha's 'new' action turns inactive
+        answers['alpha_installed'] = False  # Alpha's 'new' action turns inactive
         section.process_key()  # re-render with the stale cursor on the now-inactive slot
 
         self.assertEqual(('Select', True, True), drawer.rendered_actions[0])
@@ -343,7 +370,7 @@ def _two_entry_new_action_section(drawer, new_enabled):
                 'description': '',
                 'actions': {
                     'ok': [{'type': 'navigate', 'target': 'beta'}],
-                    'new': {'if': 'beta_new_enabled', 'chain': [{'type': 'rotate_variable', 'target': 'beta'}]},
+                    'new': {'if': _condition('beta_new_enabled'), 'chain': [{'type': 'rotate_variable', 'target': 'beta'}]},
                 },
             },
         ],
@@ -354,7 +381,7 @@ def _two_entry_new_action_section(drawer, new_enabled):
         ],
     }
     return DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-        'menu', data, _ValuesInterpolator({'beta_new_enabled': new_enabled}))
+        'menu', data, _AnsweringInterpolator({'beta_new_enabled': new_enabled}))
 
 
 def _conditional_menu_section(drawer, installed):
@@ -366,7 +393,7 @@ def _conditional_menu_section(drawer, installed):
             'description': '',
             'actions': {
                 'ok': [{'type': 'rotate_variable', 'target': 'example_db'}],
-                'new': {'if': 'example_db_installed', 'chain': [{'type': 'rotate_variable', 'target': 'example_db'}]},
+                'new': {'if': _condition('example_db_installed'), 'chain': [{'type': 'rotate_variable', 'target': 'example_db'}]},
             },
         }],
         'actions': [
@@ -376,7 +403,7 @@ def _conditional_menu_section(drawer, installed):
         ],
     }
     return DialogSectionFactory(_DrawerFactory(drawer)).create_ui_section(
-        'menu', data, _ValuesInterpolator({'example_db_installed': installed}))
+        'menu', data, _AnsweringInterpolator({'example_db_installed': installed}))
 
 
 def _menu_section(drawer, entries):
@@ -405,15 +432,22 @@ class _IdentityInterpolator(Interpolator):
         return ''
 
 
-class _ValuesInterpolator(Interpolator):
-    def __init__(self, values):
-        self._values = values
+class _AnsweringInterpolator(Interpolator):
+    def __init__(self, answers):
+        self._answers = answers
 
     def interpolate(self, text):
         return text
 
     def get_value(self, key):
-        return self._values.get(key, '')
+        return ''
+
+    def check(self, condition):
+        return self._answers.get(condition['name'])
+
+
+def _condition(name):
+    return {'type': 'some_kind', 'name': name}
 
 
 class _DrawerFactory(UiDialogDrawerFactory):

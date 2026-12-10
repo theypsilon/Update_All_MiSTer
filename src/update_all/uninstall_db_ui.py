@@ -22,7 +22,7 @@ from update_all.logger import Logger
 from update_all.ui_engine import EffectChain, ProcessKeyResult, UiSection, UiRuntime
 from update_all.ui_engine_dialog_application import UiDialogDrawer
 from update_all.ui_model_utilities import Key
-from update_all.database_manager_service import DatabaseManagerService
+from update_all.database_manager_service import DatabaseManagerService, UninstallResult
 
 _EXIT_UNINSTALL_EXTERNALS_UNVERIFIED = 22
 _EXIT_UNINSTALL_DRIVE_DISCONNECTED = 23
@@ -42,14 +42,14 @@ class UninstallDbMenu(UiSection):
             database_manager_service: DatabaseManagerService,
             ui_runtime: UiRuntime,
             logger: Logger,
-            on_failed_bulk_uninstall: Callable[[tuple[str, ...]], None],
+            on_uninstalled_despite_failure: Callable[[tuple[str, ...]], None],
             data: Dict[str, Any],
     ):
         self._drawer = drawer
         self._service = database_manager_service
         self._ui_runtime = ui_runtime
         self._logger = logger
-        self._on_failed_bulk_uninstall = on_failed_bulk_uninstall
+        self._on_uninstalled_despite_failure = on_uninstalled_despite_failure
         self._db_ids = list(data['db_ids'])
         self._title = data['title']
         self._on_success = data.get('on_success', [{'type': 'navigate', 'target': 'back'}])
@@ -58,30 +58,30 @@ class UninstallDbMenu(UiSection):
     def process_key(self) -> Optional[ProcessKeyResult]:
         force = False
         while True:
-            return_code = self._run_uninstall(force)
-            if return_code == 0:
+            result = self._run_uninstall(force)
+            if result.return_code == 0:
                 self._paint('Database Uninstalled', [
                     f'The database {self._title}',
                     'has been uninstalled successfully.',
                 ], wait_for_confirmation=True)
                 return EffectChain(self._on_success)
 
-            if len(self._db_ids) > 1:
-                self._on_failed_bulk_uninstall(tuple(self._db_ids))
+            if len(result.uninstalled_db_ids) > 0:
+                self._on_uninstalled_despite_failure(result.uninstalled_db_ids)
 
-            if return_code not in _RECOVERABLE_EXIT_CODES:
+            if result.return_code not in _RECOVERABLE_EXIT_CODES:
                 self._paint('Uninstall Failed', [
                     f'The database {self._title} could not be uninstalled',
-                    f'(error code {return_code}). Check the output for details.',
+                    f'(error code {result.return_code}). Check the output for details.',
                 ], wait_for_confirmation=True)
                 return EffectChain(self._on_failure)
 
-            recovery = self._paint_recovery_options(return_code)
+            recovery = self._paint_recovery_options(result.return_code)
             if recovery is None:
                 return EffectChain(self._on_failure)
             force = recovery == _LOCAL_ONLY
 
-    def _run_uninstall(self, force: bool) -> int:
+    def _run_uninstall(self, force: bool) -> UninstallResult:
         self._ui_runtime.interrupt()
         try:
             self._logger.print()

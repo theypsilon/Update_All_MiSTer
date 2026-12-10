@@ -16,7 +16,7 @@
 # You can download the latest version of this tool from:
 # https://github.com/theypsilon/Update_All_MiSTer
 from collections import OrderedDict
-from typing import Optional, Dict, Iterable, Iterator, List, Tuple
+from typing import FrozenSet, Optional, Dict, Iterable, Iterator, List, Tuple
 
 from update_all.config import Config
 from update_all.constants import DOWNLOADER_INI_STANDARD_PATH, ARCADE_ORGANIZER_INI, DOWNLOADER_STORE_STANDARD_PATH, \
@@ -26,8 +26,8 @@ from update_all.databases import Database, DB_ID_DISTRIBUTION_MISTER, all_dbs, A
     chipster6502_artworkdbs, chipster6502_artwork_db_with_style, coin_op_collection_filter_by_releases, \
     is_chipster6502_artwork_box_db_id
 from update_all.downloader_ini_document import DownloaderIniDocument, IniSection, RepeatedSection
-from update_all.downloader_ini_reader import DownloaderIniReader, IniSections, first_definitions, read_ini_contents, \
-    sort_drop_in_ini_paths
+from update_all.downloader_ini_reader import DownloaderIniReader, IniSections, database_ids, first_definitions, \
+    read_ini_contents, sort_drop_in_ini_paths
 from update_all.file_system import FileSystem
 from update_all.other import str_to_bool
 from update_all.ini_parser import IniParser
@@ -63,6 +63,7 @@ class IniRepository:
         self._base_path = None
         self._downloader_ini = None
         self._arcade_organizer_ini = None
+        self._configured_db_ids: Optional[FrozenSet[str]] = None
         self._resolved_database_sections: Dict[str, IniParser] = {}
 
     def initialize_downloader_ini_base_path(self, base_path: str) -> None:
@@ -85,6 +86,26 @@ class IniRepository:
         if cached:
             self._arcade_organizer_ini = result
         return result
+
+    def configured_db_ids(self) -> FrozenSet[str]:
+        """Returns the ids, in lower case, of the databases that have a section in downloader.ini or in a drop-in INI file.
+
+        It keeps what it read, since it gets asked many times in a row, until the repository writes or
+        deletes any of those files, or until it is told to forget it. A file that can not be read or
+        parsed counts as having no sections.
+        """
+        # Taken once: the RetroAccount sync writes downloader.ini from its own thread, which can drop what is kept at any moment.
+        configured_db_ids = self._configured_db_ids
+        if configured_db_ids is None:
+            main_sections, _ = self._read_downloader_ini()
+            extra_sections, _ = self._extra_sections(self._iter_extra_documents())
+            configured_db_ids = self._configured_db_ids = frozenset(database_ids([*main_sections, *extra_sections]))
+
+        return configured_db_ids
+
+    def forget_configured_db_ids(self) -> None:
+        """Makes configured_db_ids read the files again the next time, for whoever changes them without going through the repository."""
+        self._configured_db_ids = None
 
     def _read_downloader_ini(self) -> Tuple[IniSections, List[RepeatedSection]]:
         contents = self._read_downloader_ini_rawtext()
@@ -163,6 +184,7 @@ class IniRepository:
         else:
             return
         document.original = contents
+        self._configured_db_ids = None
         if path == self.downloader_ini_standard_path():
             self._downloader_ini = None
 

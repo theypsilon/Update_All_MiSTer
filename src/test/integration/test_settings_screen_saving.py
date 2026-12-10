@@ -721,6 +721,128 @@ class TestSettingsScreenSaving(unittest.TestCase):
     def test_save__when_enabling_pocket_backup___writes_changes_on_local_store(self):
         self.assertStoreBooleanTransition('pocket_backup', False)
 
+    def test_calculate_needs_save__when_turning_the_advisories_off___returns_internal_change(self):
+        sut, ui, _ = tester(files={downloader_ini: {'content': default_downloader_ini_content()}})
+        ui.set_value('advisories_enabled', 'false')
+
+        sut.calculate_needs_save(ui)
+
+        self.assertEqual('  - Internals (advisories)', ui.get_value('needs_save_file_list'))
+        self.assertEqual('true', ui.get_value('needs_save'))
+
+    def test_calculate_needs_save__when_turning_the_advisories_off_and_back_on___returns_no_changes(self):
+        sut, ui, _ = tester(files={downloader_ini: {'content': default_downloader_ini_content()}})
+        ui.set_value('advisories_enabled', 'false')
+        sut.calculate_needs_save(ui)
+        ui.set_value('advisories_enabled', 'true')
+
+        sut.calculate_needs_save(ui)
+
+        self.assertEqual('', ui.get_value('needs_save_file_list'))
+        self.assertEqual('false', ui.get_value('needs_save'))
+
+    def test_save__when_turning_the_advisories_off_and_back_on___writes_that_on_local_store_with_the_closed_ones_as_they_were(self):
+        store = make_new_local_store(StoreMigratorTester())
+        store['advisories'] = {'ack': ['some_advisory'], 'enabled': True}
+        sut, ui, fs = tester(files={downloader_ini: {'content': default_downloader_ini_content()}, store_json: {'content': json.dumps(store)}})
+
+        saved = []
+        for value in ('false', 'true'):
+            ui.set_value('advisories_enabled', value)
+            sut.calculate_needs_save(ui)
+            sut.save(ui)
+            saved.append(json.loads(fs.files[store_json.lower()]['content'])['advisories'])
+
+        self.assertEqual([{'ack': ['some_advisory'], 'enabled': False}, {'ack': ['some_advisory'], 'enabled': True}], saved)
+
+    def test_save__without_touching_the_advisories___leaves_them_in_the_local_store_as_they_were(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                store = make_new_local_store(StoreMigratorTester())
+                store['advisories'] = {'ack': ['some_advisory'], 'enabled': enabled}
+                sut, ui, fs = tester(files={downloader_ini: {'content': default_downloader_ini_content()}, store_json: {'content': json.dumps(store)}})
+
+                ui.set_value('autoreboot', 'false')
+                sut.calculate_needs_save(ui)
+                sut.save(ui)
+
+                saved = json.loads(fs.files[store_json.lower()]['content'])
+                self.assertEqual(({'ack': ['some_advisory'], 'enabled': enabled}, False), (saved['advisories'], saved['autoreboot']))
+
+    def test_calculate_needs_save__when_turning_the_news_off___returns_internal_change(self):
+        sut, ui, _ = tester(files={downloader_ini: {'content': default_downloader_ini_content()}})
+        ui.set_value('news_enabled', 'false')
+
+        sut.calculate_needs_save(ui)
+
+        self.assertEqual('  - Internals (news)', ui.get_value('needs_save_file_list'))
+        self.assertEqual('true', ui.get_value('needs_save'))
+
+    def test_calculate_needs_save__when_turning_the_news_off_and_back_on___returns_no_changes(self):
+        sut, ui, _ = tester(files={downloader_ini: {'content': default_downloader_ini_content()}})
+        ui.set_value('news_enabled', 'false')
+        sut.calculate_needs_save(ui)
+        ui.set_value('news_enabled', 'true')
+
+        sut.calculate_needs_save(ui)
+
+        self.assertEqual('', ui.get_value('needs_save_file_list'))
+        self.assertEqual('false', ui.get_value('needs_save'))
+
+    def test_calculate_needs_save__when_turning_the_advisories_and_the_news_off___returns_an_internal_change_for_each(self):
+        sut, ui, _ = tester(files={downloader_ini: {'content': default_downloader_ini_content()}})
+        ui.set_value('advisories_enabled', 'false')
+        ui.set_value('news_enabled', 'false')
+
+        sut.calculate_needs_save(ui)
+
+        # The store tells its changed fields in no particular order.
+        self.assertIn(ui.get_value('needs_save_file_list'), ('  - Internals (advisories, news)', '  - Internals (news, advisories)'))
+
+    def test_save__when_turning_the_news_off_and_back_on___writes_that_on_local_store_with_the_last_news_seen_and_the_advisories_as_they_were(self):
+        store = make_new_local_store(StoreMigratorTester())
+        store['news'] = {'seen': 2026121002, 'enabled': True}
+        store['advisories'] = {'ack': ['some_advisory'], 'enabled': True}
+        sut, ui, fs = tester(files={downloader_ini: {'content': default_downloader_ini_content()}, store_json: {'content': json.dumps(store)}})
+
+        saved = []
+        for value in ('false', 'true'):
+            ui.set_value('news_enabled', value)
+            sut.calculate_needs_save(ui)
+            sut.save(ui)
+            saved.append(json.loads(fs.files[store_json.lower()]['content']))
+
+        self.assertEqual([{'seen': 2026121002, 'enabled': False}, {'seen': 2026121002, 'enabled': True}], [store['news'] for store in saved])
+        self.assertEqual([{'ack': ['some_advisory'], 'enabled': True}] * 2, [store['advisories'] for store in saved])
+
+    def test_save__when_turning_the_advisories_off___leaves_the_news_in_the_local_store_as_they_were(self):
+        for news_enabled in (True, False):
+            with self.subTest(news_enabled=news_enabled):
+                store = make_new_local_store(StoreMigratorTester())
+                store['news'] = {'seen': 2026121002, 'enabled': news_enabled}
+                sut, ui, fs = tester(files={downloader_ini: {'content': default_downloader_ini_content()}, store_json: {'content': json.dumps(store)}})
+
+                ui.set_value('advisories_enabled', 'false')
+                sut.calculate_needs_save(ui)
+                sut.save(ui)
+
+                saved = json.loads(fs.files[store_json.lower()]['content'])
+                self.assertEqual(({'seen': 2026121002, 'enabled': news_enabled}, False), (saved['news'], saved['advisories']['enabled']))
+
+    def test_save__without_touching_the_news___leaves_them_in_the_local_store_as_they_were(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                store = make_new_local_store(StoreMigratorTester())
+                store['news'] = {'seen': 2026121002, 'enabled': enabled}
+                sut, ui, fs = tester(files={downloader_ini: {'content': default_downloader_ini_content()}, store_json: {'content': json.dumps(store)}})
+
+                ui.set_value('autoreboot', 'false')
+                sut.calculate_needs_save(ui)
+                sut.save(ui)
+
+                saved = json.loads(fs.files[store_json.lower()]['content'])
+                self.assertEqual(({'seen': 2026121002, 'enabled': enabled}, False), (saved['news'], saved['autoreboot']))
+
     def test_calculate_needs_save__when_disabling_jt_private_releases_with_mister_filter___returns_downloader_ini_and_internal_changes(self):
         sut, ui, _fs = tester(files={downloader_ini: {'content': Path('test/fixtures/downloader_ini/just_jtcores_with_mister_inheritance.ini').read_text()}})
 

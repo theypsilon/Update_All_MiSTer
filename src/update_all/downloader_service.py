@@ -36,6 +36,8 @@ from update_all.os_utils import OsUtils
 
 
 class DownloaderService:
+    """Runs Downloader for all of Update All: every run of it goes through here."""
+
     def __init__(
             self,
             logger: Logger,
@@ -50,6 +52,11 @@ class DownloaderService:
         self._ini_repository = ini_repository
         self._fetcher = fetcher
         self._temp_launchers: list[str] = []
+        self._runs = 0
+
+    def runs(self) -> int:
+        """Tells how many runs of Downloader it has counted, for whoever keeps something that a run can change."""
+        return self._runs
 
     def execute_downloader(self, config: Config, downloader_ini_path: str, skip_linux_update: bool, logfile: Optional[str], default_db: Optional[Database], quiet: bool = False) -> int:
         env = self._prepare_env(config, downloader_ini_path, skip_linux_update, logfile, default_db)
@@ -69,21 +76,24 @@ class DownloaderService:
     def read_downloader_command_output(self, config: Config, downloader_ini_path: str, args: list[str]) -> tuple[int, str]:
         env = self._prepare_env(config, downloader_ini_path, config.skip_linux_update, None, None)
         env[KENV_DOWNLOADER_OUTPUT] = DOWNLOADER_OUTPUT_LTSV
-        attempts = ((True, True), (False, True), (False, False))
-        for attempt, (consider_bin, consider_zip) in enumerate(attempts):
-            downloader_file = self._prepare_latest_downloader(config, consider_bin, consider_zip)
-            if downloader_file is None:
-                self._logger.debug('Downloader launcher preparation failed')
-                return 1, ''
+        try:
+            attempts = ((True, True), (False, True), (False, False))
+            for attempt, (consider_bin, consider_zip) in enumerate(attempts):
+                downloader_file = self._prepare_latest_downloader(config, consider_bin, consider_zip)
+                if downloader_file is None:
+                    self._logger.debug('Downloader launcher preparation failed')
+                    return 1, ''
 
-            self._temp_launchers.append(downloader_file)
-            return_code, output = self._os_utils.read_command_output([downloader_file, *args], env)
-            if attempt == len(attempts) - 1 or not self._file_system.is_file(FILE_downloader_run_signal):
-                return return_code, output
+                self._temp_launchers.append(downloader_file)
+                return_code, output = self._os_utils.read_command_output([downloader_file, *args], env)
+                if attempt == len(attempts) - 1 or not self._file_system.is_file(FILE_downloader_run_signal):
+                    return return_code, output
 
-            self._logger.debug('Downloader launcher failed startup check while reading its output; trying fallback')
+                self._logger.debug('Downloader launcher failed startup check while reading its output; trying fallback')
 
-        return 1, ''
+            return 1, ''
+        finally:
+            self._downloader_ran()
 
     def _prepare_env(self, config: Config, downloader_ini_path: str, skip_linux_update: bool, logfile: Optional[str], default_db: Optional[Database]) -> dict[str, str]:
         ts = config.term_size
@@ -111,29 +121,40 @@ class DownloaderService:
         return env
 
     def _run_with_fallbacks(self, config: Config, env: dict[str, str], quiet: bool, args: Optional[list[str]] = None) -> int:
-        attempts = ((True, True), (False, True), (False, False))
-        for attempt, (consider_bin, consider_zip) in enumerate(attempts):
-            self._logger.debug('Preparing Downloader launcher attempt ', attempt + 1, '/', len(attempts))
-            downloader_file = self._prepare_latest_downloader(config, consider_bin, consider_zip)
-            if downloader_file is None:
-                self._logger.debug('Downloader launcher preparation failed')
-                return 1
+        try:
+            attempts = ((True, True), (False, True), (False, False))
+            for attempt, (consider_bin, consider_zip) in enumerate(attempts):
+                self._logger.debug('Preparing Downloader launcher attempt ', attempt + 1, '/', len(attempts))
+                downloader_file = self._prepare_latest_downloader(config, consider_bin, consider_zip)
+                if downloader_file is None:
+                    self._logger.debug('Downloader launcher preparation failed')
+                    return 1
 
-            self._temp_launchers.append(downloader_file)
-            if attempt == 0 and not quiet:
-                self._logger.print()
+                self._temp_launchers.append(downloader_file)
+                if attempt == 0 and not quiet:
+                    self._logger.print()
 
-            return_code = self._os_utils.execute_process(downloader_file, env, quiet, args=args)
-            if attempt == len(attempts) - 1 or not self._file_system.is_file(FILE_downloader_run_signal):
-                self._logger.debug('Downloader launcher finished with exit code ', return_code)
-                return return_code
+                return_code = self._os_utils.execute_process(downloader_file, env, quiet, args=args)
+                if attempt == len(attempts) - 1 or not self._file_system.is_file(FILE_downloader_run_signal):
+                    self._logger.debug('Downloader launcher finished with exit code ', return_code)
+                    return return_code
 
-            self._logger.debug('Downloader launcher failed startup check; trying fallback')
-            self._logger.print(
-                f"WARNING! {downloader_file} didn't work as expected with error code {return_code}!\n"
-            )
+                self._logger.debug('Downloader launcher failed startup check; trying fallback')
+                self._logger.print(
+                    f"WARNING! {downloader_file} didn't work as expected with error code {return_code}!\n"
+                )
 
-        return 1
+            return 1
+        finally:
+            self._downloader_ran()
+
+    def _downloader_ran(self) -> None:
+        """Every way of launching Downloader calls this from a finally, once it is done with it.
+
+        A run can change the INI files, as an uninstall does when it takes the sections of its databases out.
+        """
+        self._ini_repository.forget_configured_db_ids()
+        self._runs += 1
 
     def _prepare_latest_downloader(
             self,

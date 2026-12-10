@@ -16,9 +16,16 @@
 # You can download the latest version of this tool from:
 # https://github.com/theypsilon/Update_All_MiSTer
 import abc
-from typing import Dict, Callable, Any, Union, Optional, List
+from typing import Dict, Callable, Any, Union, Optional, List, Mapping
 
 from update_all.ui_model_utilities import gather_variable_declarations, expand_type, Key
+
+
+# What an "if" of the model declares: its "type" names one of the kinds of condition that the application adds,
+# and the rest is what that kind asks for.
+Condition = Mapping[str, Any]
+# Answers a condition of its kind: True when it holds, False when it does not, or None while there is no telling.
+ConditionKind = Callable[[Condition], Optional[bool]]
 
 
 class UiContext(abc.ABC):
@@ -33,6 +40,9 @@ class UiContext(abc.ABC):
 
     def add_custom_formatters(self, formatters: Dict[str, Callable[[str], str]]):
         """Add callable formatters during initialization"""
+
+    def add_custom_conditions(self, conditions: Dict[str, ConditionKind]):
+        """Add the kinds of condition that an "if" of the model can name during initialization"""
 
 
 class UiRuntime(abc.ABC):
@@ -55,6 +65,9 @@ class Interpolator(abc.ABC):
 
     def get_value(self, key: str) -> str:
         """Gets the current value of a UI variable"""
+
+    def check(self, condition: Condition) -> Optional[bool]:
+        """Tells whether a condition of the model holds, or None while there is no telling"""
 
 
 Effect = Dict[str, Any]
@@ -106,6 +119,7 @@ class _UiSystem(UiContext):
         self._values = {}
         self._custom_effects = {}
         self._custom_formatters = {}
+        self._custom_conditions = {}
         self._is_initializing = False
 
     def get_value(self, key: str) -> str:
@@ -147,11 +161,19 @@ class _UiSystem(UiContext):
 
         self._custom_formatters = formatters
 
+    def add_custom_conditions(self, conditions: Dict[str, ConditionKind]):
+        self._ensure_is_initializing('add_custom_conditions')
+
+        self._custom_conditions = conditions
+
     def custom_effects(self) -> Dict[str, Callable[[], None]]:
         return self._custom_effects
 
     def custom_formatters(self) -> Dict[str, Callable[[str], str]]:
         return self._custom_formatters
+
+    def custom_conditions(self) -> Dict[str, ConditionKind]:
+        return self._custom_conditions
 
     def _ensure_is_initializing(self, topic):
         if self._is_initializing:
@@ -231,7 +253,7 @@ class _UiMainLoop:
             for key in hk['keys']:
                 hotkeys[key] = hk['action']
 
-        interpolator = _Interpolator(data['formatters'], self._ui_system)
+        interpolator = _Interpolator(data['formatters'], self._ui_system, self._ui_system.custom_conditions())
         effect_resolver = _EffectResolver(self._ui_system, data, self._ui_system.custom_effects())
 
         ui_type = data['ui'] if 'ui' in data else None
@@ -279,12 +301,16 @@ class _UiSectionProcessor:
 
 
 class _Interpolator(Interpolator):
-    def __init__(self, formatters: Dict[str, Union[Dict[str, str], Callable[[str], str]]], ui: UiContext):
+    def __init__(self, formatters: Dict[str, Union[Dict[str, str], Callable[[str], str]]], ui: UiContext, conditions: Dict[str, ConditionKind]):
         self._formatters = formatters
         self._ui = ui
+        self._conditions = conditions
 
     def get_value(self, key: str) -> str:
         return self._ui.get_value(key)
+
+    def check(self, condition: Condition) -> Optional[bool]:
+        return self._conditions[condition['type']](condition)
 
     def interpolate(self, text):
         reading_state = 0

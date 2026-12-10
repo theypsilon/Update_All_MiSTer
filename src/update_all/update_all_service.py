@@ -21,6 +21,8 @@ import os
 import time
 from typing import Callable, Optional
 
+from update_all.advisories import AdvisoriesService
+from update_all.news import NewsService
 from update_all.analogue_pocket.firmware_update import pocket_firmware_update
 from update_all.analogue_pocket.pocket_backup import pocket_backup
 from update_all.analogue_pocket.utils import is_pocket_mounted
@@ -147,6 +149,8 @@ class UpdateAllServiceFactory:
             os_utils,
             mister_ini_repository=mister_ini_repository,
         )
+        advisories_service = AdvisoriesService(self._logger, local_repository, store_provider)
+        news_service = NewsService(self._logger, local_repository, store_provider)
         settings_screen = SettingsScreen(
             logger=self._logger,
             config_provider=config_provider,
@@ -165,6 +169,8 @@ class UpdateAllServiceFactory:
             mister_ini_repository=mister_ini_repository,
             frontends_service=frontends_service,
             database_manager_service=database_manager_service,
+            advisories_service=advisories_service,
+            news_service=news_service,
             settings_screen_model_factory=settings_screen_model,
         )
         environment_setup = EnvironmentSetupImpl(

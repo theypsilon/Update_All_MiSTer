@@ -122,6 +122,30 @@ class LocalStore:
     def get_introduced_related_database_ids(self) -> List[str]:
         return self._props['introduced_related_database_ids']
 
+    def set_acknowledged_advisories(self, advisory_ids: List[str]) -> None:
+        self.generic_set_in('advisories', 'ack', advisory_ids)
+
+    def get_acknowledged_advisories(self) -> List[str]:
+        return self._props['advisories']['ack']
+
+    def set_advisories_enabled(self, enabled: bool) -> None:
+        self.generic_set_in('advisories', 'enabled', enabled)
+
+    def get_advisories_enabled(self) -> bool:
+        return self._props['advisories']['enabled']
+
+    def set_last_seen_news(self, news_id: int) -> None:
+        self.generic_set_in('news', 'seen', news_id)
+
+    def get_last_seen_news(self) -> int:
+        return self._props['news']['seen']
+
+    def set_news_enabled(self, enabled: bool) -> None:
+        self.generic_set_in('news', 'enabled', enabled)
+
+    def get_news_enabled(self) -> bool:
+        return self._props['news']['enabled']
+
     def unwrap_props(self):
         return self._props
 
@@ -141,6 +165,9 @@ class LocalStore:
         if field in self._props and value == self._props[field]: return
         self._props[field] = value
         self._dirty.add(field)
+
+    def generic_set_in(self, field, key, value) -> None:
+        self.generic_set(field, {**self._props[field], key: value})
 
     def has_field(self, field):
         return field in self._props

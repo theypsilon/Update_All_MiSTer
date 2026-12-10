@@ -17,11 +17,11 @@
 # https://github.com/theypsilon/Update_All_MiSTer
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Optional
 
 from update_all.config import Config
 from update_all.databases import DB_ID_DISTRIBUTION_MISTER, ALL_DB_IDS, all_dbs, MANUALS_DB_ID_PREFIX, ARTWORK_DB_ID_PREFIX
-from update_all.downloader_fingerprints import read_installed_db_ids
+from update_all.downloader_fingerprints import InstalledDbIds, try_read_installed_db_ids
 from update_all.downloader_service import DownloaderService
 from update_all.file_system import FileSystem
 from update_all.ini_repository import IniRepository
@@ -43,6 +43,23 @@ class DatabaseManagerService:
         self._downloader_service = downloader_service
         self._file_system = file_system
         self._logger = logger
+        self._installed_db_ids: Optional[InstalledDbIds] = None
+        self._installed_db_ids_after_runs: Optional[int] = None
+
+    def any_database_installed(self, db_ids: Iterable[str]) -> Optional[bool]:
+        """Tells whether any of these databases is installed, or None while there is no telling."""
+        installed_db_ids = self._look_at_installed_db_ids()
+        return None if installed_db_ids is None else installed_db_ids.any_of(db_ids)
+
+    def any_database_configured_or_installed(self, db_ids: Iterable[str]) -> Optional[bool]:
+        """Tells whether any of these databases is configured or installed, which are the ones Downloader's
+        uninstall acts on. There is no telling, None, only when none of them is configured and there is no
+        list of installed databases to go by."""
+        db_ids = list(db_ids)
+        if not self._ini_repository.configured_db_ids().isdisjoint(map(str.lower, db_ids)):
+            return True
+
+        return self.any_database_installed(db_ids)
 
     def list_installed_dbs(self) -> Optional[list['InstalledDb']]:
         config = self._config_provider.get()
@@ -76,13 +93,20 @@ class DatabaseManagerService:
             None,
         )
 
-    def uninstall(self, db_ids: list[str], force: bool = False) -> int:
+    def uninstall(self, db_ids: list[str], force: bool = False) -> 'UninstallResult':
+        """Uninstalls the ones of these databases that are configured or installed, which are the ones Downloader acts on.
+
+        Along with the code Downloader ends with, it tells which databases got uninstalled, which can be
+        some of them even when it fails.
+        """
         config = self._config_provider.get()
-        installed_db_ids = read_installed_db_ids(self._file_system, self._logger)
-        selected_db_ids = [db_id for db_id in db_ids if db_id.lower() in installed_db_ids]
+        # Which ones are configured or installed goes by the INI files and the list as they are right now,
+        # also when something outside Update All changed them since they were read.
+        self._forget_configured_and_installed_db_ids()
+        selected_db_ids = tuple(db_id for db_id in db_ids if self.any_database_configured_or_installed([db_id]))
 
         if not selected_db_ids:
-            return 0
+            return UninstallResult(0, ())
 
         args = ['--uninstall', *selected_db_ids]
         if force:
@@ -99,7 +123,31 @@ class DatabaseManagerService:
             for db_id in selected_db_ids:
                 config.set_database_enabled(db_id, False)
 
-        return return_code
+            return UninstallResult(return_code, selected_db_ids)
+
+        # The ones that got uninstalled before it failed are the ones neither configured nor installed now,
+        # which there is no telling without a list of installed databases to go by.
+        return UninstallResult(return_code, tuple(
+            db_id for db_id in selected_db_ids if self.any_database_configured_or_installed([db_id]) is False
+        ))
+
+    def _look_at_installed_db_ids(self) -> Optional[InstalledDbIds]:
+        runs = self._downloader_service.runs()
+        if self._installed_db_ids_after_runs != runs:
+            self._installed_db_ids = try_read_installed_db_ids(self._file_system, self._logger)
+            self._installed_db_ids_after_runs = runs
+
+        return self._installed_db_ids
+
+    def _forget_configured_and_installed_db_ids(self) -> None:
+        self._installed_db_ids_after_runs = None
+        self._ini_repository.forget_configured_db_ids()
+
+
+@dataclass(frozen=True)
+class UninstallResult:
+    return_code: int
+    uninstalled_db_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)

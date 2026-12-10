@@ -15,6 +15,7 @@
 
 # You can download the latest version of this tool from:
 # https://github.com/theypsilon/Update_All_MiSTer
+import datetime
 import json
 import re
 import unittest
@@ -24,17 +25,20 @@ from unittest.mock import Mock
 from test.ui_model_test_utils import special_navigate_targets, gather_target_variables, \
     gather_formatter_declarations, gather_target_formatters, \
     gather_navigate_targets, gather_section_names, gather_all_nodes, ensure_node_is_correct, \
-    gather_effect_chains, is_terminal_effect
-from test.update_all_service_tester import default_databases, UiContextStub
+    gather_effect_chains, is_terminal_effect, gather_conditions
+from test.update_all_service_tester import default_databases, UiContextStub, StoreMigratorTester
 from update_all.config_reader import Config
 from update_all.databases import model_variables_by_db_id, db_ids_by_model_variables, AllDBs, all_dbs, \
-    MIRROR_ANDI_BR, MIRROR_MYSTICAL_REALM_ORG, chipster6502_artwork_box_dbs, chipster6502_artwork_pack_dbs
+    MIRROR_ANDI_BR, MIRROR_MYSTICAL_REALM_ORG, chipster6502_artwork_box_dbs, chipster6502_artwork_pack_dbs, removed_db_ids
 from update_all.settings_screen_model import settings_screen_model, uninstall_db_action, uninstall_db_action_for_id, \
-    uninstall_db_action_manuals, uninstall_db_action_artwork, _ARTWORK_DATABASES
+    uninstall_db_action_manuals, uninstall_db_action_artwork, _ARTWORK_DATABASES, \
+    _ADVISORIES, _advisories_section, _NEWS, _news_section, _NOTIFICATIONS_LAST_LINE
 from update_all.ui_engine import EffectChain, Interpolator, UiApplication, UiContext, UiRuntime, UiSection, \
     UiSectionFactory, execute_ui_engine, _EffectResolver, _Interpolator
 from update_all.ui_engine_dialog_application import DialogSectionFactory, UiDialogDrawer
+from update_all.local_store import LocalStore
 from update_all.mister_ini_edits import parse_mister_ini_add, parse_mister_ini_del
+from update_all.store_migrator import make_new_local_store, news_seen_before
 from update_all.ui_model_utilities import gather_variable_declarations, dynamic_convert_string, expand_type, \
     gather_effects_by_type, Key
 
@@ -300,9 +304,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual(db_variables - {all_dbs('').UPDATE_ALL_MISTER.db_id}, model_variables)
 
     def test_target_variables_are_declared_in_the_model(self):
-        # <db_id>_installed variables are seeded at runtime from the downloader
-        # fingerprints file, so they are intentionally not declared in the model.
-        target_variables = {v for v in gather_target_variables(self.model) if not v.endswith('_installed')}
+        target_variables = gather_target_variables(self.model)
         declared_variables = set(gather_variable_declarations(self.model))
 
         self.assertGreaterEqual(len(target_variables), 5)
@@ -331,6 +333,8 @@ class TestSettingsScreenModel(unittest.TestCase):
 
     def test_navigate_targets_except_main_menus_are_items_or_special_navigate_targets(self):
         navigate_targets = gather_navigate_targets(self.model) | {
+            'advisories',
+            'news',
             'main_menu_login',
             'main_menu_account',
             'test_menu',
@@ -436,18 +440,15 @@ class TestSettingsScreenModel(unittest.TestCase):
         entry = self._entry(menu, title)
         action = entry['actions'].get('uninstall')
         self.assertIsNotNone(action, f'{menu}: {title}')
-        self.assertEqual(f'{db_id}_installed', action['if'], f'{menu}: {title}')
+        self.assertEqual({'type': 'any_database_installed', 'db_ids': [db_id]}, action['if'], f'{menu}: {title}')
 
         ui = action['chain'][0]['actions'][0]['fixed'][0]
         self.assertEqual('uninstall_db', ui['ui'], f'{menu}: {title}')
         self.assertEqual([db_id], ui['db_ids'], f'{menu}: {title}')
         self.assertEqual(uninstall_title, ui['title'], f'{menu}: {title}')
         self.assertEqual(
-            [
-                {'type': 'set_variable', 'target': variable, 'value': 'false'},
-                {'type': 'set_variable', 'target': f'{db_id}_installed', 'value': 'false'},
-            ],
-            ui['on_success'][:2],
+            {'type': 'set_variable', 'target': variable, 'value': 'false'},
+            ui['on_success'][0],
             f'{menu}: {title}',
         )
 
@@ -609,7 +610,7 @@ class TestSettingsScreenModel(unittest.TestCase):
             entry = self._entry(self._core_menu(title), title)
             action = entry['actions'].get('uninstall')
             self.assertIsNotNone(action, title)
-            self.assertEqual(f'{db_id}_installed', action['if'], title)
+            self.assertEqual({'type': 'any_database_installed', 'db_ids': [db_id]}, action['if'], title)
 
             confirm = action['chain'][0]
             self.assertEqual('confirm', confirm['ui'], title)
@@ -623,7 +624,6 @@ class TestSettingsScreenModel(unittest.TestCase):
 
             expected_on_success = [
                 {'type': 'set_variable', 'target': variable, 'value': 'false'},
-                {'type': 'set_variable', 'target': f'{db_id}_installed', 'value': 'false'},
             ]
             if title in ini_del_targets:
                 expected_on_success.append(
@@ -701,7 +701,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         entry = self.model['items']['game_manuals_en_db_menu']['entries'][0]
         action = entry['actions']['uninstall_all']
 
-        self.assertEqual('ajgowans_manuals_dbs_installed', action['if'])
+        self.assertEqual({'type': 'any_database_installed', 'db_ids': manual_db_ids}, action['if'])
         ui = action['chain'][0]['actions'][0]['fixed'][0]
         self.assertEqual(manual_db_ids, ui['db_ids'])
         self.assertEqual('All Manuals Databases', ui['title'])
@@ -985,9 +985,10 @@ class TestSettingsScreenModel(unittest.TestCase):
             with self.subTest(pack=pack):
                 action = self.model['items'][f'game_artwork_{pack}_db_menu']['entries'][0]['actions']['uninstall_all']
 
-                self.assertEqual(f'chipster6502_artwork_{pack}_dbs_installed', action['if'])
+                pack_db_ids = [db.db_id for db in chipster6502_artwork_pack_dbs(pack)]
+                self.assertEqual({'type': 'any_database_installed', 'db_ids': pack_db_ids}, action['if'])
                 ui = action['chain'][0]['actions'][0]['fixed'][0]
-                self.assertEqual([db.db_id for db in chipster6502_artwork_pack_dbs(pack)], ui['db_ids'])
+                self.assertEqual(pack_db_ids, ui['db_ids'])
                 self.assertEqual(f'All {title} Databases', ui['title'])
                 self.assertEqual(
                     {'type': 'select_all_chipster6502_artwork_pack_dbs', 'pack': pack, 'action': 'unapply'},
@@ -1068,7 +1069,7 @@ class TestSettingsScreenModel(unittest.TestCase):
         entry = self.model['items']['game_artwork_box_art_db_menu']['entries'][0]
         action = entry['actions']['uninstall_all']
 
-        self.assertEqual('chipster6502_artwork_dbs_installed', action['if'])
+        self.assertEqual({'type': 'any_database_installed', 'db_ids': artwork_db_ids}, action['if'])
         ui = action['chain'][0]['actions'][0]['fixed'][0]
         self.assertEqual(artwork_db_ids, ui['db_ids'])
         self.assertEqual('All Artwork Databases', ui['title'])
@@ -1183,7 +1184,6 @@ class TestSettingsScreenModel(unittest.TestCase):
         ui = action['chain'][0]['actions'][0]['fixed'][0]
         self.assertEqual([
             {'type': 'set_variable', 'target': 'some_var', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'some/db_installed', 'value': 'false'},
             {'type': 'set_variable', 'target': 'some_flag', 'value': 'true'},
             {'type': 'navigate', 'target': 'back'},
         ], ui['on_success'])
@@ -1194,9 +1194,13 @@ class TestSettingsScreenModel(unittest.TestCase):
         ui = action['chain'][0]['actions'][0]['fixed'][0]
         self.assertEqual([
             {'type': 'set_variable', 'target': 'some_var', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'some/db_installed', 'value': 'false'},
             {'type': 'navigate', 'target': 'back'},
         ], ui['on_success'])
+
+    def test_uninstall_db_action___holds_while_its_database_is_installed(self):
+        action = uninstall_db_action('some_var', 'some/db', 'Some DB')
+
+        self.assertEqual({'type': 'any_database_installed', 'db_ids': ['some/db']}, action['if'])
 
     def test_uninstall_db_action_for_id___uses_db_id_as_the_variable(self):
         extra = [{'type': 'set_variable', 'target': 'some_flag', 'value': 'true'}]
@@ -1206,13 +1210,13 @@ class TestSettingsScreenModel(unittest.TestCase):
             uninstall_db_action_for_id('some/db', 'Some DB', on_success=lambda then: [*extra, *then]),
         )
 
-    def test_uninstall_db_action_manuals___resets_each_database_and_aggregate_state(self):
+    def test_uninstall_db_action_manuals___holds_while_any_of_its_databases_is_installed_and_resets_each_of_them(self):
         db_ids = ['manuals/one', 'manuals/two']
         extra = [{'type': 'set_variable', 'target': 'some_flag', 'value': 'true'}]
 
-        action = uninstall_db_action_manuals('all_manuals', db_ids, 'Game Manuals', on_success=lambda then: [*extra, *then])
+        action = uninstall_db_action_manuals(db_ids, 'Game Manuals', on_success=lambda then: [*extra, *then])
 
-        self.assertEqual('all_manuals', action['if'])
+        self.assertEqual({'type': 'any_database_installed', 'db_ids': db_ids}, action['if'])
         confirm = action['chain'][0]
         self.assertEqual([
             'This will uninstall 2 manuals databases.',
@@ -1226,20 +1230,17 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual([
             {'type': 'set_variable', 'target': 'manuals/one', 'value': 'false'},
             {'type': 'set_variable', 'target': 'manuals/two', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'manuals/one_installed', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'manuals/two_installed', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'all_manuals', 'value': 'false'},
             {'type': 'set_variable', 'target': 'some_flag', 'value': 'true'},
             {'type': 'navigate', 'target': 'back'},
         ], ui['on_success'])
 
-    def test_uninstall_db_action_artwork___resets_each_database_and_aggregate_state(self):
+    def test_uninstall_db_action_artwork___holds_while_any_of_its_databases_is_installed_and_resets_each_of_them(self):
         db_ids = ['artwork/one', 'artwork/two']
         extra = [{'type': 'set_variable', 'target': 'some_flag', 'value': 'true'}]
 
-        action = uninstall_db_action_artwork('all_artwork', db_ids, 'Game Artwork', on_success=lambda then: [*extra, *then])
+        action = uninstall_db_action_artwork(db_ids, 'Game Artwork', on_success=lambda then: [*extra, *then])
 
-        self.assertEqual('all_artwork', action['if'])
+        self.assertEqual({'type': 'any_database_installed', 'db_ids': db_ids}, action['if'])
         confirm = action['chain'][0]
         self.assertEqual([
             'This will uninstall 2 artwork databases.',
@@ -1253,9 +1254,6 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual([
             {'type': 'set_variable', 'target': 'artwork/one', 'value': 'false'},
             {'type': 'set_variable', 'target': 'artwork/two', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'artwork/one_installed', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'artwork/two_installed', 'value': 'false'},
-            {'type': 'set_variable', 'target': 'all_artwork', 'value': 'false'},
             {'type': 'set_variable', 'target': 'some_flag', 'value': 'true'},
             {'type': 'navigate', 'target': 'back'},
         ], ui['on_success'])
@@ -1492,14 +1490,14 @@ class TestSettingsScreenModel(unittest.TestCase):
 
         self.assertEqual([], credited_descriptions)
 
-    def test_database_entries_with_an_info_action___are_all_covered_by_the_maintainer_credits(self):
+    def test_entries_with_an_info_action___are_the_ones_covered_by_the_maintainer_credits_and_the_kinds_of_notification(self):
         titled_entries = [
             entry.get('title') for item in self.model['items'].values()
             for entry in item.get('entries', []) if entry and 'info' in entry.get('actions', {})
         ]
 
         self.assertGreaterEqual(len(titled_entries), 20)
-        self.assertEqual(sorted([*_DATABASE_MAINTAINERS, *_PATREON_GATED_ENTRIES]), sorted(titled_entries))
+        self.assertEqual(sorted([*_DATABASE_MAINTAINERS, *_PATREON_GATED_ENTRIES, *_NOTIFICATION_KIND_TITLES]), sorted(titled_entries))
 
     def test_patreon_gated_entries___info_ends_with_the_patreon_page_instead_of_a_maintainer_credit(self):
         for title, patreon in _PATREON_GATED_ENTRIES.items():
@@ -2137,6 +2135,144 @@ class TestSettingsScreenModel(unittest.TestCase):
         self.assertEqual('database_manager', self.model['items']['database_manager_menu']['ui'])
         self.assertEqual('Database Manager', self.model['items']['database_manager_menu']['header'])
 
+    def test_notifications_entry___opens_the_notifications_menu_and_shows_whether_each_kind_of_notification_is_on(self):
+        entry = self._entry('system_options_menu', '# Notifications')
+
+        self.assertEqual([{'type': 'navigate', 'target': 'notifications_menu'}], entry['actions']['ok'])
+        self.assertEqual('Advisories: {advisories_enabled:onoff}, News: {news_enabled:onoff}', entry['description'])
+        self.assertEqual('dialog_sub_menu_info', self.model['items']['notifications_menu']['type'])
+        self.assertEqual('Notifications', self.model['items']['notifications_menu']['header'])
+
+    def test_notifications_entry___is_immediately_above_the_database_manager(self):
+        titles = [entry.get('title') for entry in self.model['items']['system_options_menu']['entries']]
+        index = titles.index('# Notifications')
+
+        self.assertEqual(['# Notifications', '# Database Manager'], titles[index:index + 2])
+
+    def test_notifications_menu___has_one_entry_for_each_kind_of_notification_which_are_the_advisories_and_the_news(self):
+        self.assertEqual(['# Advisories', '# News'], [entry['title'] for entry in self.model['items']['notifications_menu']['entries']])
+
+    def test_advisories_entry___shows_the_advisories_enabled_variable_as_on_or_off(self):
+        entry = self._entry('notifications_menu', '# Advisories')
+
+        self.assertEqual('{advisories_enabled:onoff}', entry['description'])
+        self.assertEqual({'group': 'store', 'default': 'true', 'values': ['false', 'true']}, self.model['items']['notifications_menu']['variables']['advisories_enabled'])
+
+    def test_advisories_entry___when_selected___turns_the_advisories_off_and_back_on(self):
+        for before, after in (('true', 'false'), ('false', 'true')):
+            with self.subTest(before=before):
+                app = self._execute_tools_action(
+                    self._entry('notifications_menu', '# Advisories')['actions']['ok'],
+                    {'advisories_enabled': before},
+                    entrypoint='notifications_menu',
+                )
+
+                self.assertEqual(after, app.ui.get_value('advisories_enabled'))
+                self.assertEqual([], app.messages)
+
+    def test_advisories_enabled_variable___defaults_to_what_a_new_store_holds(self):
+        declaration = gather_variable_declarations(self.model, 'store')['advisories_enabled']
+        new_store = LocalStore(make_new_local_store(StoreMigratorTester()))
+
+        self.assertEqual(str(new_store.get_advisories_enabled()).lower(), declaration['default'])
+
+    def test_news_entry___shows_the_news_enabled_variable_as_on_or_off(self):
+        entry = self._entry('notifications_menu', '# News')
+
+        self.assertEqual('{news_enabled:onoff}', entry['description'])
+        self.assertEqual({'group': 'store', 'default': 'true', 'values': ['false', 'true']}, self.model['items']['notifications_menu']['variables']['news_enabled'])
+
+    def test_news_entry___when_selected___turns_the_news_off_and_back_on_leaving_the_advisories_as_they_were(self):
+        for before, after in (('true', 'false'), ('false', 'true')):
+            for advisories_enabled in ('true', 'false'):
+                with self.subTest(before=before, advisories_enabled=advisories_enabled):
+                    app = self._execute_tools_action(
+                        self._entry('notifications_menu', '# News')['actions']['ok'],
+                        {'news_enabled': before, 'advisories_enabled': advisories_enabled},
+                        entrypoint='notifications_menu',
+                    )
+
+                    self.assertEqual((after, advisories_enabled), (app.ui.get_value('news_enabled'), app.ui.get_value('advisories_enabled')))
+                    self.assertEqual([], app.messages)
+
+    def test_advisories_entry___when_selected___leaves_the_news_as_they_were(self):
+        for news_enabled in ('true', 'false'):
+            with self.subTest(news_enabled=news_enabled):
+                app = self._execute_tools_action(
+                    self._entry('notifications_menu', '# Advisories')['actions']['ok'],
+                    {'advisories_enabled': 'true', 'news_enabled': news_enabled},
+                    entrypoint='notifications_menu',
+                )
+
+                self.assertEqual(('false', news_enabled), (app.ui.get_value('advisories_enabled'), app.ui.get_value('news_enabled')))
+
+    def test_news_enabled_variable___defaults_to_what_a_new_store_holds(self):
+        declaration = gather_variable_declarations(self.model, 'store')['news_enabled']
+        new_store = LocalStore(make_new_local_store(StoreMigratorTester()))
+
+        self.assertEqual(str(new_store.get_news_enabled()).lower(), declaration['default'])
+
+    def test_notifications_menu___says_when_notifications_appear_and_leaves_what_each_kind_is_to_its_info(self):
+        self.assertEqual(['Notifications appear when you enter the Settings Screen, before its main menu.'], self.model['items']['notifications_menu']['text'])
+
+    def test_notifications_menu___has_select_info_back_buttons(self):
+        menu = dict(self.model['items']['notifications_menu'])
+        expand_type(menu, self.model['base_types'])
+
+        self.assertEqual([
+            {'title': 'Select', 'type': 'symbol', 'symbol': 'ok'},
+            {'title': 'Info', 'type': 'symbol', 'symbol': 'info'},
+            {'title': 'Back', 'type': 'fixed', 'fixed': [{'type': 'navigate', 'target': 'back'}]},
+        ], menu['actions'])
+
+    def test_advisories_entry___info_says_what_advisories_are_how_long_each_one_keeps_appearing_and_what_turning_them_off_does(self):
+        app = self._execute_notifications_info('# Advisories')
+
+        self.assertEqual([('Advisories', [
+            'Advisories tell you about something on your system that you may want to act on, like a database that is no longer part of Update All.',
+            ' ',
+            'Each one appears every time you enter the Settings Screen, until you dismiss it or what it is about is gone.',
+            ' ',
+            'While Advisories are Off, none appears and none is dismissed: they appear once Advisories are back On.',
+        ])], [(message['header'], message['text']) for message in app.messages])
+
+    def test_news_entry___info_says_what_news_are_that_each_one_appears_once_and_what_turning_them_off_does(self):
+        app = self._execute_notifications_info('# News')
+
+        self.assertEqual([('News', [
+            'News tell you what is new in Update All.',
+            ' ',
+            'Each one appears once, the first time you enter the Settings Screen after it comes out.',
+            ' ',
+            'While News are Off, none appears: the ones you did not see appear once News are back On.',
+        ])], [(message['header'], message['text']) for message in app.messages])
+
+    def test_info_of_a_kind_of_notification___turns_nothing_off_nor_on(self):
+        for title in _NOTIFICATION_KIND_TITLES:
+            for advisories_enabled, news_enabled in (('true', 'true'), ('false', 'true'), ('true', 'false'), ('false', 'false')):
+                with self.subTest(title=title, advisories_enabled=advisories_enabled, news_enabled=news_enabled):
+                    app = self._execute_notifications_info(title, {'advisories_enabled': advisories_enabled, 'news_enabled': news_enabled})
+
+                    self.assertEqual((advisories_enabled, news_enabled), (app.ui.get_value('advisories_enabled'), app.ui.get_value('news_enabled')))
+
+    def test_info_of_a_kind_of_notification___is_titled_after_its_entry(self):
+        for title in _NOTIFICATION_KIND_TITLES:
+            with self.subTest(title=title):
+                self.assertEqual([title[2:]], [message['header'] for message in self._execute_notifications_info(title).messages])
+
+    def _execute_notifications_info(self, title, values=None):
+        return self._execute_tools_action(
+            self._entry('notifications_menu', title)['actions']['info'],
+            {'advisories_enabled': 'true', 'news_enabled': 'true'} if values is None else values,
+            entrypoint='notifications_menu',
+        )
+
+    def test_last_line_of_advisories_and_news___names_the_menu_that_turns_them_off_and_the_one_that_leads_to_it(self):
+        system_options, notifications = (self.model['items'][menu]['header'] for menu in ('system_options_menu', 'notifications_menu'))
+        off = self.model['formatters']['onoff']['false']
+
+        self.assertEqual(f'{notifications} like this can be turned {off} in the {notifications} menu of {system_options}.', _NOTIFICATIONS_LAST_LINE)
+
     def test_jtcores_submenu___has_no_separate_auto_enable_option(self):
         entries = self.model['items']['jtcores_menu']['entries']
 
@@ -2212,7 +2348,6 @@ class TestSettingsScreenModel(unittest.TestCase):
                 resolver, ui, _ = self._effect_resolver({
                     'zaparoo_frontend_active': zaparoo,
                     'degauss_frontend_active': degauss,
-                    'degauss_installed': 'false',
                     'stock_mister_ui_active': 'false' if expected_stock == 'true' else 'true',
                 })
                 drawer = Mock(spec=UiDialogDrawer)
@@ -2222,7 +2357,7 @@ class TestSettingsScreenModel(unittest.TestCase):
                 data = deepcopy(self.model['items']['frontends_menu'])
                 expand_type(data, self.model['base_types'])
                 section = DialogSectionFactory(factory).create_ui_section(
-                    'menu', data, _Interpolator(self.model['formatters'], ui))
+                    'menu', data, _Interpolator(self.model['formatters'], ui, {'any_database_installed': lambda _condition: False}))
 
                 initial_effects = section.process_key()
 
@@ -2410,7 +2545,6 @@ class TestSettingsScreenModel(unittest.TestCase):
                 with self.subTest(frontend=frontend_active, other=other_active):
                     resolver, ui, ini_effects = self._effect_resolver({
                         db_id: 'true',
-                        f'{db_id}_installed': 'true',
                         other_db: 'true',
                         del_effect['variable']: frontend_active,
                         other_variable: other_active,
@@ -2421,7 +2555,6 @@ class TestSettingsScreenModel(unittest.TestCase):
 
                     self.assertEqual('back', navigation)
                     self.assertEqual('false', ui.get_value(db_id))
-                    self.assertEqual('false', ui.get_value(f'{db_id}_installed'))
                     self.assertEqual('false', ui.get_value(del_effect['variable']))
                     self.assertEqual(other_active, ui.get_value(other_variable))
                     self.assertEqual('true', ui.get_value(other_db))
@@ -2693,6 +2826,421 @@ class TestSettingsScreenModel(unittest.TestCase):
 
         self.assertEqual([], violations)
 
+    def test_advisories___have_unique_ids_in_lower_snake_case(self):
+        ids = [advisory['id'] for advisory in _ADVISORIES]
+
+        self.assertEqual(len(ids), len(set(ids)))
+        for advisory_id in ids:
+            self.assertRegex(advisory_id, r'^[a-z][a-z0-9]*(_[a-z0-9]+)*$')
+
+    def test_advisories___each_have_an_if(self):
+        self.assertEqual([], [advisory['id'] for advisory in _ADVISORIES if 'if' not in advisory])
+
+    def test_advisories_item___is_the_section_of_the_advisories_that_are_declared(self):
+        item = self.model['items']['advisories']
+
+        self.assertEqual(_advisories_section(_ADVISORIES), item)
+        self.assertEqual('advisories', item['ui'])
+        self.assertEqual([_declaration(advisory) for advisory in _ADVISORIES], [_declaration(entry) for entry in item['entries']])
+
+    def test_advisories_section___declares_the_variable_its_screens_tell_how_a_turn_ended_through(self):
+        section = _advisories_section(({'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: [_message(done)]},))
+
+        self.assertEqual({'advisory_turn': {'default': 'open', 'values': ['open', 'done', 'later']}}, section['variables'])
+
+    def test_advisories_section___names_as_its_turn_variable_the_one_it_declares_and_that_its_chains_set(self):
+        chains = {}
+
+        section = _advisories_section(({'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: chains.update(done=done, later=later) or [_message(done)]},))
+        starts_open = section['entries'][0]['effects'][0]
+
+        self.assertEqual([section['turn_variable']], list(section['variables']))
+        self.assertEqual(
+            [section['turn_variable']] * 3,
+            [starts_open['target'], chains['done'][0]['target'], chains['later'][0]['target']],
+        )
+
+    def test_advisories_section___hands_every_screen_the_three_chains_its_turn_can_end_with(self):
+        chains = {}
+
+        _advisories_section(({'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: chains.update(done=done, again=again, later=later) or []},))
+
+        self.assertEqual({
+            'done': [_turn_gets('done'), _BACK],
+            'again': [_BACK],
+            'later': [_turn_gets('later'), _BACK],
+        }, chains)
+
+    def test_advisories_section___gives_an_advisory_the_turn_its_screen_builds_which_starts_open_and_keeps_its_condition_out_of_it(self):
+        condition = {'type': 'some_kind_of_condition', 'about': 'it'}
+
+        section = _advisories_section(({'id': 'some_advisory', 'if': condition, 'screen': lambda done, again, later: [{'type': 'some_effect'}, _message(done)]},))
+
+        self.assertEqual([
+            {'id': 'some_advisory', 'if': condition, 'effects': [_turn_gets('open'), {'type': 'some_effect'}, _with_the_last_line(_message([_turn_gets('done'), _BACK]))]},
+        ], section['entries'])
+
+    def test_advisories_section___ends_the_text_of_the_screen_a_turn_opens_telling_where_notifications_like_it_are_turned_off(self):
+        section = _advisories_section(({'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: [_message(done)]},))
+
+        self.assertEqual(
+            ['Its text.', ' ', 'Notifications like this can be turned Off in the Notifications menu of System Options.'],
+            section['entries'][0]['effects'][1]['text'],
+        )
+
+    def test_advisories_section___leaves_as_they_are_the_screens_a_button_opens_and_the_screens_without_a_text(self):
+        asks = {'ui': 'confirm', 'header': 'Some advisory', 'text': ['Its text.'], 'actions': [
+            {'title': 'Do it', 'type': 'fixed', 'fixed': [_message([_BACK]) | {'header': 'Its result'}]},
+        ]}
+        does = {'ui': 'some_screen_without_a_text', 'on_success': [_BACK]}
+
+        section = _advisories_section((
+            {'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: [{'type': 'some_effect'}, asks]},
+            {'id': 'another_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: [does]},
+        ))
+
+        self.assertEqual(
+            [[_turn_gets('open'), {'type': 'some_effect'}, _with_the_last_line(asks)], [_turn_gets('open'), does]],
+            [entry['effects'] for entry in section['entries']],
+        )
+        self.assertEqual(['Its text.'], asks['actions'][0]['fixed'][0]['text'])
+
+    def test_advisories_section___leaves_the_screen_an_advisory_declares_as_it_was(self):
+        screen = _message([_BACK])
+
+        _advisories_section(({'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: [screen]},))
+
+        self.assertEqual(['Its text.'], screen['text'])
+
+    def test_advisories_section___for_several_advisories___has_their_entries_in_the_order_they_are_declared(self):
+        section = _advisories_section((
+            {'id': 'some_advisory', 'if': _SOME_CONDITION, 'screen': lambda done, again, later: [_message(done) | {'header': 'Some'}]},
+            {'id': 'another_advisory', 'if': {'type': 'another_kind_of_condition'}, 'screen': lambda done, again, later: [_message(later) | {'header': 'Another'}]},
+        ))
+
+        self.assertEqual(
+            [{'id': 'some_advisory', 'if': _SOME_CONDITION}, {'id': 'another_advisory', 'if': {'type': 'another_kind_of_condition'}}],
+            [_declaration(entry) for entry in section['entries']],
+        )
+        self.assertEqual(['Some', 'Another'], [entry['effects'][1]['header'] for entry in section['entries']])
+
+    def test_advisories_section___without_advisories___declares_nothing(self):
+        self.assertEqual({'ui': 'advisories'}, _advisories_section(()))
+
+    def test_settings_screen_model___once_every_advisory_gets_retired___is_still_correct(self):
+        model = settings_screen_model()
+        model['items']['advisories'] = _advisories_section(())
+
+        self.assertEqual(gather_target_variables(model), set(gather_variable_declarations(model)))
+        self.assertGreaterEqual(len([ensure_node_is_correct(n) for n in gather_all_nodes(model)]), 5)
+        json.dumps(model)
+
+    def test_advisory_turns___are_told_about_only_by_the_item_of_the_advisories(self):
+        # The chains that end a turn go back once, which reaches the section only from the screens that the turn opens on top of it.
+        model = settings_screen_model()
+        del model['items']['advisories']
+
+        self.assertNotIn('advisory_turn', json.dumps(model))
+
+    def test_advisories___can_always_be_closed_for_good(self):
+        for advisory in _ADVISORIES:
+            self.assertIn('done', _ways_out(advisory), advisory['id'])
+
+    def test_advisories_asking_for_a_decision___can_be_left_for_later(self):
+        for advisory in _ADVISORIES:
+            if not _asks_for_a_decision(advisory):
+                continue
+
+            self.assertIn('later', _ways_out(advisory), advisory['id'])
+
+    def test_advisories___always_open_a_screen_before_their_turn_ends(self):
+        # Their section paints nothing: a turn without a screen would end unseen, or never stop for a key.
+        for advisory in _ADVISORIES:
+            turn = advisory['screen'](**{way_out: [{'type': way_out}] for way_out in ('done', 'again', 'later')})
+
+            self.assertTrue(_always_opens_a_screen(turn), advisory['id'])
+
+    def test_always_opens_a_screen___tells_the_turns_that_stop_for_a_key_whatever_happens(self):
+        done, again, screen = {'type': 'done'}, {'type': 'again'}, _message([{'type': 'again'}])
+
+        for turn, expected in (
+                ([screen], True),
+                ([{'type': 'some_effect'}, screen, again], True),
+                ([{'type': 'navigate', 'target': 'some_menu'}], True),
+                ([{'type': 'condition', 'variable': 'some', 'true': [screen], 'false': [{'type': 'some_effect'}, screen]}], True),
+                ([], False),
+                ([{'type': 'some_effect'}], False),
+                ([done], False),
+                ([{'type': 'some_effect'}, again], False),
+                ([{'type': 'later'}], False),
+                ([{'type': 'navigate', 'target': 'back'}], False),
+                ([{'type': 'navigate', 'target': 'exit_and_run'}], False),
+                ([{'type': 'condition', 'variable': 'some', 'true': [screen], 'false': [done]}], False),
+                ([{'type': 'condition', 'variable': 'some', 'true': [screen], 'false': [{'type': 'some_effect'}]}], False),
+        ):
+            with self.subTest(turn=turn):
+                self.assertEqual(expected, _always_opens_a_screen(turn))
+
+    def test_news___have_as_id_the_day_they_come_out_followed_by_their_number_of_that_day_each_one_above_the_one_before(self):
+        self.assertEqual([], _news_id_problems([news['id'] for news in _NEWS]))
+
+    def test_news_id_problems___finds_nothing_in_ids_that_are_a_day_and_a_number_from_01_to_99_each_one_above_the_one_before(self):
+        for ids in (
+                [],
+                [2026121001],
+                [2026121001, 2026121002, 2026121099],
+                [2026123199, 2027010101],
+                [2028022901, 2028030101],
+        ):
+            with self.subTest(ids=ids):
+                self.assertEqual([], _news_id_problems(ids))
+
+    def test_news_id_problems___finds_the_ids_that_would_break_the_order_the_store_counts_on(self):
+        for ids, problems in (
+                ([2026121000], ['2026121000 has the number that a store starts from, which no news takes']),
+                ([20261210], ['20261210 does not start with a day']),
+                ([202612100001], ['202612100001 does not start with a day']),
+                ([2026133001], ['2026133001 does not start with a day']),
+                ([2027022901], ['2027022901 does not start with a day']),
+                ([0], ['0 does not start with a day']),
+                ([-2026121001], ['-2026121001 does not start with a day']),
+                (['2026121001'], ["'2026121001' is not an int"]),
+                ([2026121001.0], ['2026121001.0 is not an int']),
+                ([True], ['True is not an int']),
+                ([2026121001, 2026121001], ['2026121001 is not above 2026121001, the one before']),
+                ([2026121002, 2026121001], ['2026121001 is not above 2026121002, the one before']),
+                ([2026121101, 2026121099], ['2026121099 is not above 2026121101, the one before']),
+                ([2026121001, 2026121000, 2026121002], ['2026121000 has the number that a store starts from, which no news takes', '2026121000 is not above 2026121001, the one before']),
+        ):
+            with self.subTest(ids=ids):
+                self.assertEqual(problems, _news_id_problems(ids))
+
+    def test_news_id_problems___takes_as_the_ids_of_a_day_the_ones_that_a_store_made_that_day_has_not_seen(self):
+        for day in (datetime.date(2026, 12, 10), datetime.date(2026, 12, 31), datetime.date(2027, 1, 1), datetime.date(2028, 2, 29)):
+            with self.subTest(day=day):
+                start = news_seen_before(day)
+
+                self.assertEqual([], _news_id_problems([start + 1, start + 99]))
+                self.assertEqual(1, len(_news_id_problems([start])))
+
+    def test_news___always_open_a_screen(self):
+        # Their section paints nothing: a news without a screen would count as seen without having been on screen.
+        for news in _NEWS:
+            self.assertTrue(_always_opens_a_screen(news['screen'](done=[{'type': 'done'}])), news['id'])
+
+    def test_news_item___is_the_section_of_the_news_that_are_declared(self):
+        item = self.model['items']['news']
+
+        self.assertEqual(_news_section(_NEWS), item)
+        self.assertEqual('news', item['ui'])
+        self.assertEqual([news['id'] for news in _NEWS], [entry['id'] for entry in item.get('entries', ())])
+
+    def test_news_section___without_news___declares_nothing(self):
+        self.assertEqual({'ui': 'news'}, _news_section(()))
+
+    def test_news_section___gives_each_news_the_effects_its_screen_builds_which_get_a_chain_that_goes_back_to_end_with(self):
+        section = _news_section((
+            {'id': 2026121001, 'screen': lambda done: [{'type': 'some_effect'}, _news_message(done)]},
+            {'id': 2026121002, 'screen': lambda done: [_news_message([{'type': 'another_effect'}, *done])]},
+        ))
+
+        self.assertEqual({'ui': 'news', 'entries': [
+            {'id': 2026121001, 'effects': [{'type': 'some_effect'}, _with_the_last_line(_news_message([_BACK]))]},
+            {'id': 2026121002, 'effects': [_with_the_last_line(_news_message([{'type': 'another_effect'}, _BACK]))]},
+        ]}, section)
+
+    def test_news_section___ends_the_text_of_the_screen_a_news_opens_telling_where_notifications_like_it_are_turned_off(self):
+        section = _news_section(({'id': 2026121001, 'screen': lambda done: [_news_message(done)]},))
+
+        self.assertEqual(
+            ['Its text.', ' ', 'Notifications like this can be turned Off in the Notifications menu of System Options.'],
+            section['entries'][0]['effects'][0]['text'],
+        )
+
+    def test_news_section___declares_no_variable_and_nothing_the_advisories_use(self):
+        section = _news_section(({'id': 2026121001, 'screen': lambda done: [_news_message(done)]},))
+
+        self.assertEqual({'ui', 'entries'}, set(section))
+        self.assertNotIn('advisor', json.dumps(section))
+
+    def test_settings_screen_model___once_it_declares_news___is_still_correct(self):
+        model = settings_screen_model()
+        model['items']['news'] = _news_section((
+            {'id': 2026121001, 'screen': lambda done: [_news_message(done)]},
+            {'id': 2026121002, 'screen': lambda done: [{'ui': 'confirm', 'header': 'Some other news', 'text': ['Its text.'], 'actions': [
+                {'title': 'Show me', 'type': 'fixed', 'fixed': [{'type': 'navigate', 'target': 'notifications_menu'}]},
+                {'title': 'Ok', 'type': 'fixed', 'fixed': done},
+            ]}]},
+        ))
+
+        self.assertEqual(gather_target_variables(model), set(gather_variable_declarations(model)))
+        self.assertGreaterEqual(len([ensure_node_is_correct(n) for n in gather_all_nodes(model)]), 5)
+        self.assertEqual([], _chain_violations(model))
+        self.assertLessEqual(gather_navigate_targets(model), set(gather_section_names(model)) | set(special_navigate_targets()))
+        json.dumps(model)
+
+    def test_conditions___name_their_kind_in_their_type(self):
+        conditions = gather_conditions(self.model)
+
+        self.assertGreaterEqual(len(conditions), 5)
+        for condition in conditions:
+            self.assertIsInstance(condition, dict, condition)
+            self.assertIsInstance(condition.get('type'), str, condition)
+
+    def test_conditions___include_the_ones_of_the_advisories_and_of_the_actions_of_the_menus(self):
+        conditions = gather_conditions(self.model)
+
+        for advisory in _ADVISORIES:
+            self.assertIn(advisory['if'], conditions, advisory['id'])
+        self.assertIn(self._entry('game_manuals_en_db_menu', '# 3DO')['actions']['uninstall']['if'], conditions)
+
+    def test_kinds_of_condition___share_no_name_with_the_types_of_the_rest_of_the_model(self):
+        # The types of the nodes of the model get expanded through its base types, which a condition must not go through.
+        kinds = {condition['type'] for condition in gather_conditions(self.model)}
+        types = {node['type'] for node in gather_all_nodes(self.model) if 'type' in node} | set(self.model['base_types'])
+
+        self.assertGreaterEqual(len(kinds), 1)
+        self.assertEqual(set(), kinds & types)
+
+    def test_uninstall_actions___hold_while_any_of_the_databases_they_uninstall_is_installed(self):
+        checked = 0
+        for item in self.model['items'].values():
+            for entry in item.get('entries', ()):
+                for action in entry.get('actions', {}).values():
+                    if not isinstance(action, dict):
+                        continue
+
+                    uninstalls = [node for node in _nodes_in(action['chain']) if node.get('ui') == 'uninstall_db']
+                    self.assertEqual(1, len(uninstalls), action)
+                    self.assertEqual({'type': 'any_database_installed', 'db_ids': uninstalls[0]['db_ids']}, action['if'])
+                    checked += 1
+
+        self.assertGreaterEqual(checked, 200)
+
+    def test_advisories_about_databases___are_not_about_databases_that_transitions_remove_without_asking(self):
+        # The transition service takes these out of the Downloader INI and store before the
+        # Settings Screen opens, which would leave such an advisory with nothing to offer.
+        removed_without_asking = {db_id.lower() for db_id in removed_db_ids()}
+        database_conditions = [advisory['if'] for advisory in _ADVISORIES if advisory['if']['type'] in ('any_database_installed', 'any_database_configured_or_installed')]
+
+        for condition in database_conditions:
+            for db_id in condition['db_ids']:
+                self.assertNotIn(db_id.lower(), removed_without_asking)
+
+    def test_dinierto_gba_borders_removed_advisory___offers_uninstalling_the_database_it_is_shown_for_which_is_out_of_the_catalog(self):
+        advisory = next(advisory for advisory in _ADVISORIES if advisory['id'] == 'dinierto_gba_borders_removed')
+        entry = next(entry for entry in self.model['items']['advisories']['entries'] if entry['id'] == 'dinierto_gba_borders_removed')
+        _starts_open, screen = entry['effects']
+        uninstall, keep, decide_later = screen['actions']
+
+        self.assertEqual({'type': 'any_database_configured_or_installed', 'db_ids': ['Dinierto/MiSTer-GBA-Borders']}, advisory['if'])
+        self.assertEqual(advisory['if'], entry['if'])
+        self.assertEqual('GBA Borders database removed', screen['header'])
+        self.assertEqual('Uninstall', screen['preselected_action'])
+        self.assertEqual(['Uninstall', 'Keep', 'Decide later'], [uninstall['title'], keep['title'], decide_later['title']])
+        self.assertEqual('uninstall_db', uninstall['fixed'][0]['ui'])
+        self.assertEqual(advisory['if']['db_ids'], uninstall['fixed'][0]['db_ids'])
+        # Uninstalling takes away the reason for the advisory, so either way the section asks its "if" once more.
+        self.assertEqual(([_BACK], [_BACK]), (uninstall['fixed'][0]['on_success'], uninstall['fixed'][0]['on_failure']))
+        self.assertEqual([_turn_gets('done'), _BACK], keep['fixed'])
+        self.assertEqual([_turn_gets('later'), _BACK], decide_later['fixed'])
+        self.assertNotIn('dinierto/mister-gba-borders', {db_id.lower() for db_id in all_dbs('').databases_by_ids()})
+
+
+_BACK = {'type': 'navigate', 'target': 'back'}
+
+
+def _news_message(effects):
+    return {'ui': 'message', 'header': 'Some news', 'text': ['Its text.'], 'effects': effects}
+
+
+def _news_id_problems(ids):
+    problems = []
+    previous = None
+    for news_id in ids:
+        if type(news_id) is not int:
+            problems.append(f'{news_id!r} is not an int')
+            continue
+
+        day, number = divmod(news_id, 100)
+        try:
+            datetime.date(day // 10000, day // 100 % 100, day % 100)
+        except ValueError:
+            problems.append(f'{news_id} does not start with a day')
+            continue
+
+        if number == 0:
+            problems.append(f'{news_id} has the number that a store starts from, which no news takes')
+        if previous is not None and news_id <= previous:
+            problems.append(f'{news_id} is not above {previous}, the one before')
+        previous = news_id
+
+    return problems
+
+
+_SOME_CONDITION = {'type': 'some_kind_of_condition'}
+
+
+_NOTIFICATION_KIND_TITLES = ('# Advisories', '# News')
+
+
+def _turn_gets(how):
+    return {'type': 'set_variable', 'target': 'advisory_turn', 'value': how}
+
+
+def _declaration(advisory):
+    return {key: value for key, value in advisory.items() if key in ('id', 'if')}
+
+
+def _message(effects):
+    return {'ui': 'message', 'header': 'Some advisory', 'text': ['Its text.'], 'effects': effects}
+
+
+def _with_the_last_line(screen):
+    return {**screen, 'text': [*screen['text'], ' ', _NOTIFICATIONS_LAST_LINE]}
+
+
+def _nodes_in(node):
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _nodes_in(value)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            yield from _nodes_in(value)
+
+
+def _turn_chains(advisory):
+    turn = advisory['screen'](**{way_out: [{'type': way_out}] for way_out in ('done', 'again', 'later')})
+    return [chain for _location, chain in gather_effect_chains({'items': {'turn': {'effects': turn}}})]
+
+
+def _ways_out(advisory):
+    return {effect['type'] for chain in _turn_chains(advisory) for effect in chain if effect.get('type') in ('done', 'again', 'later')}
+
+
+def _always_opens_a_screen(chain):
+    for effect in chain:
+        if 'ui' in effect:
+            return True
+        if effect.get('type') == 'navigate':
+            return effect['target'] not in special_navigate_targets()
+        if effect.get('type') == 'condition':
+            return all(_always_opens_a_screen(branch) for branch in effect.values() if isinstance(branch, list))
+        if effect.get('type') in ('done', 'again', 'later'):
+            return False
+
+    return False
+
+
+def _asks_for_a_decision(advisory):
+    return any(
+        len(effect.get('actions', [])) > 1 or len(effect.get('entries', [])) > 0
+        for chain in _turn_chains(advisory)
+        for effect in chain
+        if 'ui' in effect
+    )
+
 
 def _maintainer_line_index(text):
     for index, line in enumerate(text):
@@ -2828,6 +3376,24 @@ class TestGatherEffectChains(unittest.TestCase):
         }}})
 
         self.assertEqual(['model.items.menu.on_idle[0]'], violations)
+
+    def test_violations_in_the_chains_that_follow_an_uninstall___are_flagged(self):
+        violations = _chain_violations(self._model_with_chain([{
+            'ui': 'uninstall_db',
+            'on_success': [
+                {'type': 'navigate', 'target': 'back'},
+                {'type': 'set_variable', 'target': 'v', 'value': 'true'},
+            ],
+            'on_failure': [
+                {'type': 'navigate', 'target': 'back'},
+                {'type': 'set_variable', 'target': 'v', 'value': 'false'},
+            ],
+        }]))
+
+        self.assertEqual([
+            'model.items.menu.entries[0].actions.ok[0].on_success[0]',
+            'model.items.menu.entries[0].actions.ok[0].on_failure[0]',
+        ], violations)
 
     @staticmethod
     def _model_with_chain(chain):

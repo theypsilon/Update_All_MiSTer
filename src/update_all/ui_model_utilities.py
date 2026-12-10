@@ -118,8 +118,12 @@ def search_in_model(result: TResult, base_types: Dict[str, Any], item, cb: Calla
         if isinstance(item['actions'], Mapping):
             for action_chain in item['actions'].values():
                 # A chain is a list of effects, or a conditional action dict
-                # {"if": variable, "target": chain}.
-                chain = action_chain if isinstance(action_chain, (list, tuple)) else action_chain.get('chain', [])
+                # {"if": condition, "chain": chain}, which is a node of its own.
+                if isinstance(action_chain, (list, tuple)):
+                    chain = action_chain
+                else:
+                    cb(result, action_chain)
+                    chain = action_chain.get('chain', [])
                 for action in chain:
                     search_in_model(result, base_types, action, cb)
 

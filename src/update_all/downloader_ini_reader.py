@@ -17,7 +17,7 @@
 # https://github.com/theypsilon/Update_All_MiSTer
 
 import configparser
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, Iterator, List, Tuple
 
 from update_all.downloader_ini_document import DownloaderIniDocument, IniSections, parser_sections
 from update_all.file_system import FileSystem
@@ -89,3 +89,7 @@ def first_definitions(files: Iterable[Tuple[str, IniSections]]) -> Tuple[IniSect
             sources.setdefault(section_id, []).append(path)
 
     return sections, sources
+
+
+def database_ids(section_ids: Iterable[str]) -> Iterator[str]:
+    return (section_id for section_id in section_ids if section_id != 'mister')

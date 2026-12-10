@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, Callable, Dict, Final, List, Mapping, Optional
 
+from update_all.advisories import AdvisoriesService
+from update_all.news import NewsService
 from update_all.analogue_pocket.firmware_update import pocket_firmware_update
 from update_all.analogue_pocket.pocket_backup import pocket_backup
 from update_all.arcade_organizer.arcade_organizer import ArcadeOrganizerService
@@ -37,7 +39,6 @@ from update_all.constants import ARCADE_ORGANIZER_INI, FILE_MiSTer, TEST_UNSTABL
     UPDATE_ALL_VERSION
 from update_all.databases import db_ids_by_model_variables, model_variables_by_db_id, DB_ID_NAMES_TXT, ALL_DB_IDS, \
     DEFAULT_COIN_OP_COLLECTION_RELEASES, is_chipster6502_artwork_box_db_id
-from update_all.downloader_fingerprints import read_installed_db_ids, try_read_installed_db_ids
 from update_all.ini_repository import SEPARATE_DB_INI_FILES
 from update_all.encryption import Encryption
 from update_all.ini_repository import IniRepository
@@ -63,7 +64,7 @@ from update_all.retroaccount import RetroAccountService, BenefitState
 from update_all.retroachievements_service import RetroAchievementsService
 from update_all.update_output import NoopUpdateOutput
 from update_all.frontends_service import FrontendsService
-from update_all.settings_screen_model import settings_screen_model, frontends, frontend_needs_lastcore_cleanup
+from update_all.settings_screen_model import frontends, frontend_needs_lastcore_cleanup
 from update_all.settings_screen_printer import SettingsScreenPrinter
 from update_all.ui_engine import UiContext, UiApplication, UiSectionFactory, execute_ui_engine, UiRuntime
 from update_all.ui_engine_dialog_application import DialogSectionFactory
@@ -102,9 +103,12 @@ class SettingsScreen(UiApplication):
                  retroaccount: RetroAccountService, retroachievements_service: RetroAchievementsService,
                  mister_ini_repository: MisterIniRepository,
                  frontends_service: FrontendsService, database_manager_service: DatabaseManagerService,
+                 advisories_service: AdvisoriesService, news_service: NewsService,
                  settings_screen_model_factory: Callable[[], Mapping[str, Any]]):
         self._logger = logger
         self._settings_screen_model_factory = settings_screen_model_factory
+        self._advisories_service = advisories_service
+        self._news_service = news_service
         self._retroachievements_service = retroachievements_service
         self._frontends_service = frontends_service
         self._database_manager_service = database_manager_service
@@ -133,7 +137,15 @@ class SettingsScreen(UiApplication):
             menu = 'main_menu_account'
         else:
             menu = 'main_menu_login'
-        self._load_menu_entry(menu)
+
+        # What opens before the main menu sits on top of it, and goes back once it is through: the last one here is the first one to open.
+        opening = [menu]
+        if self._news_service.any_unseen_news(self._model['items']['news']):
+            opening.append('news')
+        if self._advisories_service.any_pending_advisory(self._model['items']['advisories']):
+            opening.append('advisories')
+
+        self._load_menu_entry(opening[-1], initial_history=opening[:-1])
 
     def load_test_menu(self) -> None:
         self._load_menu_entry('test_menu')
@@ -145,7 +157,7 @@ class SettingsScreen(UiApplication):
         def loader():
             # The UI engine merges variables and formatters into the sections it opens,
             # so it gets its own model instead of the shared self._model.
-            model = settings_screen_model()
+            model = self._settings_screen_model_factory()
             try:
                 execute_ui_engine(menu_entry, model, self, self._ui_runtime, initial_history=initial_history)
             except Exception:
@@ -214,14 +226,6 @@ class SettingsScreen(UiApplication):
         for db_id in self._chipster6502_artwork_db_variables:
             ui.set_value(self._artwork_style_variable(db_id), config.artwork_style_for(db_id))
 
-        installed_db_ids = self._read_installed_db_ids()
-        for db_id, installed in installed_db_ids.items():
-            ui.set_value(f'{db_id}_installed', 'true' if installed else 'false')
-        self._refresh_installed_flag(ui, 'ajgowans_manuals_dbs_installed', self._ajgowans_manuals_db_variables)
-        self._refresh_installed_flag(ui, 'chipster6502_artwork_dbs_installed', self._chipster6502_artwork_db_variables)
-        for pack, db_ids in self._chipster6502_artwork_pack_db_variables.items():
-            self._refresh_installed_flag(ui, f'chipster6502_artwork_{pack}_dbs_installed', db_ids)
-
         local_store = self._store_provider.get()
         ui.set_value('ui_theme', local_store.get_theme())
         mirror = local_store.get_mirror()
@@ -239,6 +243,8 @@ class SettingsScreen(UiApplication):
         self._set_retroaccount_device_verification_ui(ui, chip_id_result)
         ui.set_value('overscan', local_store.get_overscan())
         ui.set_value('monochrome_ui', str(local_store.get_monochrome_ui()).lower())
+        ui.set_value('advisories_enabled', str(local_store.get_advisories_enabled()).lower())
+        ui.set_value('news_enabled', str(local_store.get_news_enabled()).lower())
         ui.set_value(
             'ajgowans_manuals_dbs_general_selector',
             str(local_store.get_ajgowans_manuals_dbs_general_selector()).lower()
@@ -332,9 +338,16 @@ class SettingsScreen(UiApplication):
             'mister_ini_del': lambda effect: self.mister_ini_del(ui, effect),
         })
 
+        ui.add_custom_conditions({
+            'any_database_installed': lambda condition: self._database_manager_service.any_database_installed(condition['db_ids']),
+            'any_database_configured_or_installed': lambda condition: self._database_manager_service.any_database_configured_or_installed(condition['db_ids']),
+        })
+
         self._theme_manager = theme_manager
 
         return DialogSectionFactory(drawer_factory, {
+            'advisories': lambda drawer, interpolator, data: self._advisories_service.create_section(drawer, interpolator, data),
+            'news': lambda drawer, interpolator, data: self._news_service.create_section(drawer, interpolator, data),
             'device_login': lambda drawer, _interpolator, data: self._retroaccount.create_device_login_ui(drawer, device_login_renderer, data),
             'mister_video_mode': lambda drawer, _interpolator, data: MisterVideoModeMenu(drawer, self._mister_video_mode_service, data),
             'mister_video_adjust': lambda drawer, _interpolator, data: MisterVideoAdjustMenu(drawer, self._mister_video_mode_service, data),
@@ -352,7 +365,7 @@ class SettingsScreen(UiApplication):
                 self._database_manager_service,
                 self._ui_runtime,
                 self._logger,
-                lambda db_ids: self.reconcile_failed_bulk_uninstall(ui, db_ids),
+                lambda db_ids: self.reconcile_uninstalled_databases(ui, db_ids),
                 data,
             ),
         })
@@ -1004,16 +1017,6 @@ class SettingsScreen(UiApplication):
             self._local_repository.save_store(local_store)
             self._logger.configure(config)
 
-    def _read_installed_db_ids(self) -> Dict[str, bool]:
-        installed_keys = read_installed_db_ids(self._file_system, self._logger)
-        db_ids_by_variable = db_ids_by_model_variables()
-        model_variables = set(gather_variable_declarations(self._model))
-        return {
-            db_id: db_id.lower() in installed_keys
-            for variable, db_id in db_ids_by_variable.items()
-            if variable in model_variables
-        }
-
     def _text_line_width(self) -> int:
         # Mirrors the width the standard printer wraps text lines at.
         config = self._config_provider.get()
@@ -1022,44 +1025,28 @@ class SettingsScreen(UiApplication):
     def reconcile_uninstalled_database(self, ui: UiContext, db_id: str) -> None:
         canonical_id = next((known_id for known_id in model_variables_by_db_id() if known_id.lower() == db_id.lower()), None)
         if canonical_id is not None:
-            self.reconcile_failed_bulk_uninstall(ui, (canonical_id,))
+            self.reconcile_uninstalled_databases(ui, (canonical_id,))
 
-    def reconcile_failed_bulk_uninstall(self, ui: UiContext, db_ids: tuple[str, ...]) -> None:
-        installed_db_ids = try_read_installed_db_ids(self._file_system, self._logger)
-        if installed_db_ids is None:
-            self._logger.debug('Could not reconcile database state after failed bulk uninstall.')
-            return
-
+    def reconcile_uninstalled_databases(self, ui: UiContext, db_ids: tuple[str, ...]) -> None:
+        """Switches off the databases that got uninstalled without a chain of the model doing it."""
         config = self._config_provider.get()
         variables_by_db_id = model_variables_by_db_id()
         removed_db_ids = set()
         for db_id in db_ids:
-            if (
-                    ui.get_value(f'{db_id}_installed') != 'true'
-                    or db_id.lower() in installed_db_ids
-            ):
+            if db_id not in variables_by_db_id:
                 continue
 
             config.set_database_enabled(db_id, False)
             ui.set_value(variables_by_db_id[db_id], 'false')
-            ui.set_value(f'{db_id}_installed', 'false')
             removed_db_ids.add(db_id)
 
         if not removed_db_ids.isdisjoint(self._ajgowans_manuals_db_variables):
             self.select_all_ajgowans_manuals_dbs(ui, {'action': 'unapply'})
-            self._refresh_installed_flag(ui, 'ajgowans_manuals_dbs_installed', self._ajgowans_manuals_db_variables)
         if not removed_db_ids.isdisjoint(self._chipster6502_artwork_db_variables):
             self.select_all_chipster6502_artwork_dbs(ui, {'action': 'unapply'})
-            self._refresh_installed_flag(ui, 'chipster6502_artwork_dbs_installed', self._chipster6502_artwork_db_variables)
         for pack, pack_db_ids in self._chipster6502_artwork_pack_db_variables.items():
             if not removed_db_ids.isdisjoint(pack_db_ids):
                 self.select_all_chipster6502_artwork_pack_dbs(ui, {'pack': pack, 'action': 'unapply'})
-                self._refresh_installed_flag(ui, f'chipster6502_artwork_{pack}_dbs_installed', pack_db_ids)
-
-    @staticmethod
-    def _refresh_installed_flag(ui: UiContext, variable: str, db_ids: List[str]) -> None:
-        installed = any(ui.get_value(f'{db_id}_installed') == 'true' for db_id in db_ids)
-        ui.set_value(variable, 'true' if installed else 'false')
 
     def _fill_store(self, store: LocalStore, ui: UiContext, config: Config):
         store.set_theme(ui.get_value('ui_theme'))
@@ -1089,6 +1076,8 @@ class SettingsScreen(UiApplication):
             ui.get_value('chipster6502_artwork_titles_dbs_general_selector') != 'false'
         )
         store.set_mirror(ui.get_value('mirror'))
+        store.set_advisories_enabled(ui.get_value('advisories_enabled') != 'false')
+        store.set_news_enabled(ui.get_value('news_enabled') != 'false')
 
     def _does_arcade_oganizer_need_save(self, ui: UiContext):
         arcade_organizer_ini = self._ini_repository.get_arcade_organizer_ini()

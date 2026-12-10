@@ -16,7 +16,7 @@
 # You can download the latest version of this tool from:
 # https://github.com/theypsilon/Update_All_MiSTer
 from types import MappingProxyType
-from typing import Dict, Any, List, Tuple, Set
+from typing import Dict, Any, List, Mapping, Tuple, Set
 
 from update_all.ui_model_utilities import search_in_model, expand_type
 
@@ -41,7 +41,7 @@ def gather_effect_chains(model) -> List[Tuple[str, list]]:
     chain boundaries so chain-level conventions can be checked. Entry 'actions' dicts
     hold one chain per action name; menu/dialog 'actions' lists hold button
     descriptors (not chains), so those are walked as nodes instead. Also covers
-    'success_effects', which search_in_model does not walk.
+    'success_effects', 'on_success' and 'on_failure', which search_in_model does not walk.
     """
     result = []
     _walk_nodes_for_chains(result, model.get('base_types', {}), model, 'model')
@@ -62,7 +62,7 @@ def _walk_nodes_for_chains(result, base_types, node, path):
         for index, action in enumerate(actions):
             _walk_nodes_for_chains(result, base_types, action, f'{path}.actions[{index}]')
 
-    for key in ('effects', 'on_idle', 'fixed', 'success_effects'):
+    for key in ('effects', 'on_idle', 'fixed', 'success_effects', 'on_success', 'on_failure'):
         if key in node:
             _add_chain(result, base_types, node[key], f'{path}.{key}')
 
@@ -104,6 +104,9 @@ def ensure_node_is_correct(item):
 
     if 'items' in item:
         _ensure_field_least_length_1(item['items'], item)
+
+    if 'chain' in item:
+        _ensure_field_least_length_1(item['chain'], item)
 
     if 'type' not in item:
         return item
@@ -208,6 +211,12 @@ def _add_used_effects(result: List[str], item: Dict[str, Any]):
         result.append(item['type'])
 
 
+def gather_conditions(model) -> List[Mapping[str, Any]]:
+    result = []
+    search_in_model(result, model.get('base_types', {}), model, lambda conditions, item: conditions.append(item['if']) if 'if' in item else None)
+    return result
+
+
 def gather_target_variables(model) -> Set[str]:
     result = set()
     search_in_model(result, model.get('base_types', {}), model, _add_target_variables)
@@ -227,9 +236,6 @@ def _add_target_variables(result: Set[str], item: Dict[str, Any]) -> None:
 
     if 'title' in item:
         result.update(extract_interpolations_from_text(item['title'])[0])
-
-    if 'if' in item:
-        result.add(item['if'])
 
     if 'type' not in item:
         return

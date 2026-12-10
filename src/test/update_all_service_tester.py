@@ -16,6 +16,8 @@
 # You can download the latest version of this tool from:
 # https://github.com/theypsilon/Update_All_MiSTer
 from typing import Any, Callable, Mapping, Optional
+from test.advisories_service_tester import AdvisoriesServiceTester
+from test.news_service_tester import NewsServiceTester
 from test.countdown_stub import CountdownStub
 from test.fake_filesystem import FileSystemFactory
 from test.fetcher_stub import FetcherStub
@@ -29,6 +31,8 @@ from test.spy_os_utils import SpyOsUtils
 from test.update_all_background_jobs_service_tester import UpdateAllBackgroundJobsServiceTester
 from test.update_all_self_update_service_tester import UpdateAllSelfUpdateServiceTester
 from test.frontends_service_tester import FrontendsServiceTester
+from update_all.advisories import AdvisoriesService
+from update_all.news import NewsService
 from update_all.arcade_organizer.arcade_organizer import ArcadeOrganizerService
 from update_all.config import Config
 from update_all.config_reader import ConfigReader
@@ -68,7 +72,7 @@ from update_all.retroaccount import RetroAccountService
 from update_all.retroaccount_gateway import RetroAccountGateway
 from update_all.settings_screen_model import settings_screen_model
 from test.ui_model_test_utils import frozen_model
-from update_all.ui_engine import UiContext, UiRuntime
+from update_all.ui_engine import ConditionKind, UiContext, UiRuntime
 from update_all.ui_model_utilities import gather_variable_declarations
 from update_all.ui_engine_dialog_application import UiDialogDrawerFactory
 from update_all.update_all_background_jobs_service import UpdateAllBackgroundJobsService
@@ -192,6 +196,8 @@ class SettingsScreenTester(SettingsScreen):
                  retroachievements_service: RetroAchievementsService = None,
                  frontends_service: FrontendsService = None,
                  database_manager_service: DatabaseManagerService = None,
+                 advisories_service: AdvisoriesService = None,
+                 news_service: NewsService = None,
                  settings_screen_model_factory: Callable[[], Mapping[str, Any]] = None):
 
         config_provider = config_provider or GenericProvider[Config]()
@@ -200,6 +206,7 @@ class SettingsScreenTester(SettingsScreen):
         os_utils = os_utils or SpyOsUtils()
         mister_ini_repository = mister_ini_repository or MisterIniRepositoryTester(file_system=file_system)
         ini_repository = ini_repository or IniRepositoryTester(file_system=file_system)
+        local_repository = local_repository or LocalRepositoryTester(file_system=file_system)
         super().__init__(
             logger=NoLogger(),
             config_provider=config_provider,
@@ -219,7 +226,7 @@ class SettingsScreenTester(SettingsScreen):
             settings_screen_printer=settings_screen_printer or SettingsScreenPrinterStub(),
             ui_runtime=ui_runtime or UiRuntimeStub(),
             encryption=encryption or EncryptionTester(config_provider=config_provider, file_system=file_system),
-            local_repository=local_repository or LocalRepositoryTester(file_system=file_system),
+            local_repository=local_repository,
             store_provider=store_provider,
             ao_service=ao_service or ArcadeOrganizerServiceStub(),
             retroaccount=retroaccount or RetroAccountServiceTester(file_system=file_system, config_provider=config_provider),
@@ -253,6 +260,22 @@ class SettingsScreenTester(SettingsScreen):
                     NoLogger(),
                 )
             ),
+            advisories_service=(
+                advisories_service
+                or AdvisoriesServiceTester(
+                    file_system=file_system,
+                    local_repository=local_repository,
+                    store_provider=store_provider,
+                )
+            ),
+            news_service=(
+                news_service
+                or NewsServiceTester(
+                    file_system=file_system,
+                    local_repository=local_repository,
+                    store_provider=store_provider,
+                )
+            ),
             settings_screen_model_factory=settings_screen_model_factory or (lambda: frozen_model(settings_screen_model())),
         )
 
@@ -283,6 +306,7 @@ class UiContextStub(UiContext):
         self.variables = {k: v['default'] for k, v in gather_variable_declarations(settings_screen_model()).items()}
         self.effects = {}
         self.formatters = {}
+        self.conditions = {}
 
     def get_value(self, key: str) -> str:
         return self.variables[key]
@@ -299,6 +323,9 @@ class UiContextStub(UiContext):
 
     def add_custom_formatters(self, formatters: dict[str, Callable[[str], str]]):
         self.formatters = formatters
+
+    def add_custom_conditions(self, conditions: dict[str, ConditionKind]):
+        self.conditions = conditions
 
 
 def ensure_str_lists(this: list[any]) -> list[str]:

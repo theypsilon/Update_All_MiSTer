@@ -650,8 +650,14 @@ def _try_toggle_retroachievements_db(): return [
 ]
 
 
-def _uninstall_db_action(condition, db_ids, title, text, success_effects, on_success): return {
-    "if": condition,
+def _any_database_installed(db_ids): return {"type": "any_database_installed", "db_ids": list(db_ids)}
+
+
+def _any_database_configured_or_installed(db_ids): return {"type": "any_database_configured_or_installed", "db_ids": list(db_ids)}
+
+
+def _uninstall_db_action(db_ids, title, text, success_effects, on_success): return {
+    "if": _any_database_installed(db_ids),
     "chain": [{
         "ui": "confirm",
         "header": f"Uninstall {title}?",
@@ -679,7 +685,6 @@ def uninstall_db_action(variable, db_id, title, on_success=None):
     # on_success(then) builds a complete follow-up chain, placing then inside any
     # conditions. It runs while building the model; the generated on_success is an effect list.
     return _uninstall_db_action(
-        f'{db_id}_installed',
         [db_id],
         title,
         [
@@ -691,7 +696,6 @@ def uninstall_db_action(variable, db_id, title, on_success=None):
         ],
         [
             {"type": "set_variable", "target": variable, "value": "false"},
-            {"type": "set_variable", "target": f'{db_id}_installed', "value": "false"},
         ],
         on_success,
     )
@@ -702,9 +706,8 @@ def uninstall_db_action_for_id(db_id, title, on_success=None):
 
 
 
-def uninstall_db_action_manuals(variable, db_ids, title, on_success=None):
+def uninstall_db_action_manuals(db_ids, title, on_success=None):
     return _uninstall_db_action(
-        variable,
         db_ids,
         title,
         [
@@ -715,16 +718,13 @@ def uninstall_db_action_manuals(variable, db_ids, title, on_success=None):
         ],
         [
             *[{"type": "set_variable", "target": db_id, "value": "false"} for db_id in db_ids],
-            *[{"type": "set_variable", "target": f'{db_id}_installed', "value": "false"} for db_id in db_ids],
-            {"type": "set_variable", "target": variable, "value": "false"},
         ],
         on_success,
     )
 
 
-def uninstall_db_action_artwork(variable, db_ids, title, on_success=None):
+def uninstall_db_action_artwork(db_ids, title, on_success=None):
     return _uninstall_db_action(
-        variable,
         db_ids,
         title,
         [
@@ -735,8 +735,6 @@ def uninstall_db_action_artwork(variable, db_ids, title, on_success=None):
         ],
         [
             *[{"type": "set_variable", "target": db_id, "value": "false"} for db_id in db_ids],
-            *[{"type": "set_variable", "target": f'{db_id}_installed', "value": "false"} for db_id in db_ids],
-            {"type": "set_variable", "target": variable, "value": "false"},
         ],
         on_success,
     )
@@ -1233,7 +1231,6 @@ def _artwork_pack_menu(pack):
                 "description": f"{{{selector}:select_all_artwork_pack_toggle}}{_artwork_pack_images(pack)} images | {_rounded_up_gb(_ARTWORK_PACKS[pack]['installed_bytes'])}GB total",
                 "actions": {
                     "uninstall_all": uninstall_db_action_artwork(
-                        f"chipster6502_artwork_{pack}_dbs_installed",
                         list(db_variables),
                         f"All {title} Databases",
                         on_success=lambda then: [_artwork_pack_unapply(pack), *then],
@@ -1293,6 +1290,132 @@ def _manuals_early_access_notice(target): return {
         "That means installs will take more time when they are enabled.",
     ],
     "effects": [{"type": "navigate", "target": target}],
+}
+
+
+def _dinierto_gba_borders_removed_advisory(done, again, later): return [{
+    "ui": "confirm",
+    "header": "GBA Borders database removed",
+    "text": [
+        "The Dinierto GBA Borders database is no longer part of Update All.",
+        " ",
+        "It installs borders in games/GBA/Borders/, but the GBA core that Update All installs does not use them. Only the accuracy builds of that core do, find them at GitHub if you want to manually install them.",
+        " ",
+        "Uninstall deletes all its files from your system. You can also uninstall it later from the Database Manager of the System Options menu.",
+    ],
+    "preselected_action": "Uninstall",
+    "actions": [
+        {"title": "Uninstall", "type": "fixed", "fixed": [{
+            "ui": "uninstall_db",
+            "db_ids": ["Dinierto/MiSTer-GBA-Borders"],
+            "title": "Dinierto GBA Borders",
+            "on_success": again,
+            "on_failure": again,
+        }]},
+        {"title": "Keep", "type": "fixed", "fixed": done},
+        {"title": "Decide later", "type": "fixed", "fixed": later},
+    ],
+}]
+
+
+# Advisories tell the user, before the main menu, about something on their system that they may
+# want to do something about, such as a database that is out of the catalog.
+#
+# Every time the Settings Screen is opened, each advisory here whose "if" holds gets its turn, in
+# this order, until the user closes it for good. AdvisoriesService remembers in update_all.json the
+# "id" of the ones the user closed, so an id never changes and is never used again: an advisory is
+# retired by deleting it.
+#
+# "if" is required, since an advisory is always about some users. It is a condition, like the "if"
+# of an action of a menu. Nothing is remembered while it does not hold, so the advisory shows the
+# first time it does.
+#
+# "screen" builds the turn of the advisory, a chain of effects that has to open a screen, since the
+# section shows nothing itself. It gets the three chains a turn ends with, for the screens that it
+# opens: `done` closes the advisory for good, `later` leaves it until the next time the Settings
+# Screen is opened, and `again` asks its "if" once more right away, starting its turn over if it
+# still holds. Coming back from a menu the turn sends the user to does as `again`.
+#
+# `done` is for the user who leaves things as they are. What takes away the reason for the advisory,
+# such as uninstalling its database, ends with `again`: its "if" stops holding then, so it stops
+# showing by itself, and it shows again if the reason ever comes back.
+#
+# An advisory asking for a decision has to offer `later`, so that nobody gets forced into committing
+# to something on a screen that showed up uninvited.
+_ADVISORIES = (
+    {
+        "id": "dinierto_gba_borders_removed",
+        "if": _any_database_configured_or_installed(["Dinierto/MiSTer-GBA-Borders"]),
+        "screen": _dinierto_gba_borders_removed_advisory,
+    },
+)
+
+
+# The variable the screens of a turn tell the section of the advisories how it ended through.
+_ADVISORY_TURN_VARIABLE = "advisory_turn"
+
+
+def _advisory_turn_ends(how): return [_set(_ADVISORY_TURN_VARIABLE, how), *_navigate_back_effects()]
+
+
+_NOTIFICATIONS_LAST_LINE = "Notifications like this can be turned Off in the Notifications menu of System Options."
+
+
+def _with_notifications_last_line(effects): return [
+    {**effect, "text": [*effect["text"], " ", _NOTIFICATIONS_LAST_LINE]} if "ui" in effect and "text" in effect else effect
+    for effect in effects
+]
+
+
+def _advisory_turn(advisory): return [
+    _set(_ADVISORY_TURN_VARIABLE, "open"),
+    *_with_notifications_last_line(advisory["screen"](
+        done=_advisory_turn_ends("done"),
+        again=_navigate_back_effects(),
+        later=_advisory_turn_ends("later"),
+    )),
+]
+
+
+def _advisories_section(advisories): return {"ui": "advisories"} if len(advisories) == 0 else {
+    "ui": "advisories",
+    "variables": {
+        _ADVISORY_TURN_VARIABLE: {"default": "open", "values": ["open", "done", "later"]},
+    },
+    "turn_variable": _ADVISORY_TURN_VARIABLE,
+    "entries": [
+        {"id": advisory["id"], "if": advisory["if"], "effects": _advisory_turn(advisory)}
+        for advisory in advisories
+    ],
+}
+
+
+# News tell the user, before the main menu, what is new in Update All. Each one shows once, the first
+# time the Settings Screen is opened after it came out, the oldest one first.
+#
+# "id" is the day the news comes out, as YYYYMMDD, followed by its number among the ones of that day,
+# from 01 to 99, all as one int: 2026121001 is the first one of the 10th of December of 2026. A news
+# always takes an id above every one that came before, since NewsService remembers nothing in
+# update_all.json but the id of the last one the user saw. A new install starts at its own day, in
+# UTC, followed by 00, so the day of a news is the one in UTC of the release that brings it, and
+# never an earlier one, or the installs made in between would take it as seen. A news that got old
+# is retired by deleting it.
+#
+# "screen" builds what shows the news, a chain of effects that has to open a screen. It gets `done`,
+# the chain for the screens it opens to end with. A news is seen once its screens come back, a menu
+# it sent the user to included:
+#
+#     {"id": 2026121001, "screen": lambda done: [{"ui": "message", "header": "...", "text": ["..."], "effects": done}]},
+_NEWS = (
+)
+
+
+def _news_section(news): return {"ui": "news"} if len(news) == 0 else {
+    "ui": "news",
+    "entries": [
+        {"id": entry["id"], "effects": _with_notifications_last_line(entry["screen"](done=_navigate_back_effects()))}
+        for entry in news
+    ],
 }
 
 
@@ -1468,6 +1591,8 @@ def settings_screen_model():
                 },
             ]
         },
+        "advisories": _advisories_section(_ADVISORIES),
+        "news": _news_section(_NEWS),
         "main_menu_login": _main_menu(retroaccount_logged_in=False),
         "main_menu_account": _main_menu(retroaccount_logged_in=True),
         "retroaccount_account_menu": {
@@ -3381,7 +3506,6 @@ def settings_screen_model():
                     "description": f"{{chipster6502_artwork_dbs_general_selector:select_all_artwork_toggle}}23658 images | {_rounded_up_gb(_ALL_CHIPSTER6502_ARTWORK_ESTIMATED_BYTES)}GB total",
                     "actions": {
                         "uninstall_all": uninstall_db_action_artwork(
-                            "chipster6502_artwork_dbs_installed",
                             list(_artwork_db_variables()),
                             "All Artwork Databases",
                             on_success=lambda then: [
@@ -3429,7 +3553,6 @@ def settings_screen_model():
                     "description": "{ajgowans_manuals_dbs_general_selector:select_all_toggle}8192 files | 20.9GB total",
                     "actions": {
                         "uninstall_all": uninstall_db_action_manuals(
-                            "ajgowans_manuals_dbs_installed",
                             list(_manual_db_variables()),
                             "All Manuals Databases",
                             on_success=lambda then: [
@@ -3909,9 +4032,63 @@ def settings_screen_model():
                     }]}
                 },
                 {
+                    "title": "# Notifications",
+                    "description": "Advisories: {advisories_enabled:onoff}, News: {news_enabled:onoff}",
+                    "actions": {"ok": [{"type": "navigate", "target": "notifications_menu"}]}
+                },
+                {
                     "title": "# Database Manager",
                     "description": "Update or uninstall dbs",
                     "actions": {"ok": [{"type": "navigate", "target": "database_manager_menu"}]}
+                },
+            ]
+        },
+        "notifications_menu": {
+            "type": "dialog_sub_menu_info",
+            "header": "Notifications",
+            "variables": {
+                "advisories_enabled": {"group": "store", "default": "true", "values": ["false", "true"]},
+                "news_enabled": {"group": "store", "default": "true", "values": ["false", "true"]},
+            },
+            "text": [
+                "Notifications appear when you enter the Settings Screen, before its main menu.",
+            ],
+            "entries": [
+                {
+                    "title": "# Advisories",
+                    "description": "{advisories_enabled:onoff}",
+                    "actions": {
+                        "ok": [{"type": "rotate_variable", "target": "advisories_enabled"}],
+                        "info": [{
+                            "ui": "message",
+                            "header": "Advisories",
+                            "text": [
+                                "Advisories tell you about something on your system that you may want to act on, like a database that is no longer part of Update All.",
+                                " ",
+                                "Each one appears every time you enter the Settings Screen, until you dismiss it or what it is about is gone.",
+                                " ",
+                                "While Advisories are Off, none appears and none is dismissed: they appear once Advisories are back On.",
+                            ],
+                        }],
+                    }
+                },
+                {
+                    "title": "# News",
+                    "description": "{news_enabled:onoff}",
+                    "actions": {
+                        "ok": [{"type": "rotate_variable", "target": "news_enabled"}],
+                        "info": [{
+                            "ui": "message",
+                            "header": "News",
+                            "text": [
+                                "News tell you what is new in Update All.",
+                                " ",
+                                "Each one appears once, the first time you enter the Settings Screen after it comes out.",
+                                " ",
+                                "While News are Off, none appears: the ones you did not see appear once News are back On.",
+                            ],
+                        }],
+                    }
                 },
             ]
         },

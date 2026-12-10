@@ -26,6 +26,7 @@ from test.fake_filesystem import FileSystemFactory
 from test.file_system_tester_state import FileSystemState
 from test.logger_tester import LoggerSpy, NoLogger
 from test.spy_os_utils import SpyOsUtils
+from test.testing_objects import downloader_ini, ini_with_db_ids
 from test.update_all_service_tester import IniRepositoryTester
 from update_all.config import Config
 from update_all.constants import DOWNLOADER_LATEST_ZIP_PATH, DOWNLOADER_URL, FILE_downloader_run_signal
@@ -382,8 +383,51 @@ class TestDownloaderService(unittest.TestCase):
         self.assertEqual(1, result)
         self.assertEqual([(url, 0)], fetcher.calls)
 
+    def test_runs___before_any_run_of_downloader___is_zero(self):
+        service, _file_system, _os_utils, _fetcher = _service(Config())
+
+        self.assertEqual(0, service.runs())
+
+    def test_execute_downloader___whatever_the_run_ends_with___counts_it_and_makes_the_ini_repository_read_the_ini_files_again(self):
+        self._assert_every_run_counts_and_makes_the_ini_repository_read_the_ini_files_again(
+            lambda service, config: service.execute_downloader(config, downloader_ini, skip_linux_update=False, logfile=None, default_db=None)
+        )
+
+    def test_execute_downloader_command___whatever_the_run_ends_with___counts_it_and_makes_the_ini_repository_read_the_ini_files_again(self):
+        self._assert_every_run_counts_and_makes_the_ini_repository_read_the_ini_files_again(
+            lambda service, config: service.execute_downloader_command(config, downloader_ini, ['--uninstall', 'Some/DB-A'], None)
+        )
+
+    def test_read_downloader_command_output___whatever_the_run_ends_with___counts_it_and_makes_the_ini_repository_read_the_ini_files_again(self):
+        self._assert_every_run_counts_and_makes_the_ini_repository_read_the_ini_files_again(
+            lambda service, config: service.read_downloader_command_output(config, downloader_ini, ['--list-dbs', 'all'])
+        )
+
+    def _assert_every_run_counts_and_makes_the_ini_repository_read_the_ini_files_again(self, run_downloader):
+        for ending in _RUN_ENDINGS:
+            with self.subTest(ending):
+                service, config, file_system, ini_repository = _service_where_every_run_of_downloader(ending)
+                configured_before = ini_repository.configured_db_ids()
+                # Behind the back of the repository, so that it can only tell by reading the files again.
+                file_system.write_file_contents(downloader_ini, ini_with_db_ids('Other/DB-B'))
+
+                if ending == _RAISES:
+                    self.assertRaises(_DownloaderCrashed, run_downloader, service, config)
+                else:
+                    run_downloader(service, config)
+
+                self.assertEqual(
+                    ({'some/db-a'}, 1, {'other/db-b'}),
+                    (configured_before, service.runs(), ini_repository.configured_db_ids()),
+                )
+
 
 def _service(config: Config, files=None, logger=None):
+    service, file_system, os_utils, fetcher, _ini_repository = _service_and_ini_repository(config, files, logger)
+    return service, file_system, os_utils, fetcher
+
+
+def _service_and_ini_repository(config: Config, files=None, logger=None):
     state = FileSystemState(config=config, files=files)
     file_system = FileSystemFactory(state=state).create_for_system_scope()
     os_utils = SpyOsUtils()
@@ -398,7 +442,40 @@ def _service(config: Config, files=None, logger=None):
         file_system,
         os_utils,
         fetcher,
+        ini_repository,
     )
+
+
+_SUCCEEDS = 'Downloader succeeds'
+_FAILS = 'Downloader ends with an error'
+_RAISES = 'launching Downloader raises'
+_NO_LAUNCHER = 'the launcher can not be prepared'
+_RUN_ENDINGS = (_SUCCEEDS, _FAILS, _RAISES, _NO_LAUNCHER)
+
+
+def _service_where_every_run_of_downloader(ending: str):
+    url = 'http://127.0.0.1:8765/downloader.pyz'
+    config = Config(downloader_url=url)
+    service, file_system, os_utils, fetcher, ini_repository = _service_and_ini_repository(
+        config,
+        files={downloader_ini: {'content': ini_with_db_ids('Some/DB-A')}},
+    )
+    if ending == _FAILS:
+        os_utils.execute_process_return_code = 1
+        os_utils.read_command_output_result = (1, '')
+    elif ending == _RAISES:
+        os_utils.execute_process_action = os_utils.read_command_output_action = _crash
+    elif ending == _NO_LAUNCHER:
+        _fetch_responses(fetcher, {url: None})
+    return service, config, file_system, ini_repository
+
+
+class _DownloaderCrashed(Exception):
+    pass
+
+
+def _crash():
+    raise _DownloaderCrashed()
 
 
 def _fetch_responses(fetcher, responses: dict[str, object]) -> None:

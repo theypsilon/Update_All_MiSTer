@@ -559,7 +559,6 @@ def removed_db_ids() -> dict[str, str]:
         'n64_dev': 'https://raw.githubusercontent.com/RobertPeip/Mister64/db/db.json.zip',
         'misteraddons/reflexadapt': 'https://github.com/misteraddons/Reflex-Adapt/raw/main/reflexadapt.json.zip',
         'RGarciaLago/Wallpaper_Collection': 'https://raw.githubusercontent.com/RGarciaLago/Wallpaper_Collection/db/db.json.zip',
-        'Dinierto/MiSTer-GBA-Borders': 'https://raw.githubusercontent.com/Dinierto/MiSTer-GBA-Borders/db/db.json.zip',
     }
 
 def ids_sequence() -> List[str]:

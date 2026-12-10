@@ -18,6 +18,7 @@
 import unittest
 
 from test.logger_tester import NoLogger
+from update_all.database_manager_service import UninstallResult
 from update_all.ui_engine import EffectChain, UiRuntime
 from update_all.ui_engine_dialog_application import UiDialogDrawer
 from update_all.ui_model_utilities import Key
@@ -25,7 +26,6 @@ from update_all.uninstall_db_ui import UninstallDbMenu
 
 FOLLOW_UP = [
     {'type': 'set_variable', 'target': 'MultiDatabases/duke3d', 'value': 'false'},
-    {'type': 'set_variable', 'target': 'MultiDatabases/duke3d_installed', 'value': 'false'},
 ]
 
 
@@ -79,7 +79,6 @@ class TestUninstallDbMenu(unittest.TestCase):
             ('interrupt', None),
             ('uninstall', ['MultiDatabases/duke3d', 'MultiDatabases/mister-quake'], False),
             ('resume', None),
-            ('reconcile', ('MultiDatabases/duke3d', 'MultiDatabases/mister-quake')),
             ('paint', 'Uninstall Failed'),
         ], _summary(events))
         self.assertIn('error code 1', _text(events))
@@ -188,12 +187,12 @@ class TestUninstallDbMenu(unittest.TestCase):
             ('uninstall', ['MultiDatabases/duke3d'], True),
         ], _uninstall_events(events))
 
-    def test_process_key___failed_bulk_uninstall___requests_reconciliation_before_showing_failure(self):
+    def test_process_key___failed_uninstall_that_still_removed_some___reconciles_them_before_showing_the_failure(self):
         events = []
         db_ids = ('MultiDatabases/duke3d', 'MultiDatabases/mister-quake')
         section = UninstallDbMenu(
             _Drawer(events, [Key.ENTER]),
-            _ServiceStub(events, 1),
+            _ServiceStub(events, UninstallResult(1, ('MultiDatabases/duke3d',))),
             _RuntimeStub(events),
             NoLogger(),
             lambda db_ids: events.append(('reconcile', db_ids)),
@@ -206,14 +205,14 @@ class TestUninstallDbMenu(unittest.TestCase):
         result = section.process_key()
 
         self.assertEqual([{'type': 'navigate', 'target': 'back'}], result.chain)
-        self.assertLess(events.index(('reconcile', db_ids)), events.index(('paint', 'Uninstall Failed')))
+        self.assertLess(events.index(('reconcile', ('MultiDatabases/duke3d',))), events.index(('paint', 'Uninstall Failed')))
 
     def test_process_key___recoverable_failure_then_escape___keeps_partial_reconciliation(self):
         events = []
         db_ids = ('ajgowans/manualsdb-3do', 'ajgowans/manualsdb-megadrive')
         section = UninstallDbMenu(
             _Drawer(events, [27]),
-            _ServiceStub(events, 22),
+            _ServiceStub(events, UninstallResult(22, ('ajgowans/manualsdb-3do',))),
             _RuntimeStub(events),
             NoLogger(),
             lambda db_ids: events.append(('reconcile', db_ids)),
@@ -226,8 +225,40 @@ class TestUninstallDbMenu(unittest.TestCase):
         result = section.process_key()
 
         self.assertEqual([{'type': 'navigate', 'target': 'back'}], result.chain)
-        self.assertIn(('reconcile', db_ids), events)
+        self.assertIn(('reconcile', ('ajgowans/manualsdb-3do',)), events)
         self.assertEqual(1, len(_uninstall_events(events)))
+
+    def test_process_key___failed_uninstall_of_one_database_that_still_removed_it___reconciles_it(self):
+        events = []
+        section = UninstallDbMenu(
+            _Drawer(events, [Key.ENTER]),
+            _ServiceStub(events, UninstallResult(1, ('MultiDatabases/duke3d',))),
+            _RuntimeStub(events),
+            NoLogger(),
+            lambda db_ids: events.append(('reconcile', db_ids)),
+            {'db_ids': ['MultiDatabases/duke3d'], 'title': 'Duke Nukem 3D'},
+        )
+
+        section.process_key()
+
+        self.assertIn(('reconcile', ('MultiDatabases/duke3d',)), events)
+
+    def test_process_key___failed_uninstall_that_removed_none___reconciles_nothing(self):
+        for db_ids in (['MultiDatabases/duke3d'], ['MultiDatabases/duke3d', 'MultiDatabases/mister-quake']):
+            with self.subTest(db_ids=db_ids):
+                events = []
+                section = UninstallDbMenu(
+                    _Drawer(events, [Key.ENTER]),
+                    _ServiceStub(events, 1),
+                    _RuntimeStub(events),
+                    NoLogger(),
+                    lambda uninstalled_db_ids: events.append(('reconcile', uninstalled_db_ids)),
+                    {'db_ids': db_ids, 'title': 'MiSTer ports'},
+                )
+
+                section.process_key()
+
+                self.assertEqual([], [event for event in events if event[0] == 'reconcile'])
 
 
 def _summary(events):
@@ -243,13 +274,16 @@ def _text(events):
 
 
 class _ServiceStub:
-    def __init__(self, events, return_codes):
+    def __init__(self, events, results):
         self._events = events
-        self._return_codes = list(return_codes) if isinstance(return_codes, list) else [return_codes]
+        self._results = list(results) if isinstance(results, list) else [results]
 
     def uninstall(self, db_ids, force=False):
         self._events.append(('uninstall', db_ids, force))
-        return self._return_codes.pop(0)
+        result = self._results.pop(0)
+        if isinstance(result, UninstallResult):
+            return result
+        return UninstallResult(result, tuple(db_ids) if result == 0 else ())
 
 
 class _RuntimeStub(UiRuntime):

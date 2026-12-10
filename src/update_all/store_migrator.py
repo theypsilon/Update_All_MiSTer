@@ -16,6 +16,7 @@
 # You can download the latest version of this tool from:
 # https://github.com/theypsilon/Update_All_MiSTer
 
+import datetime
 from typing import Callable
 from update_all.config import Config
 from update_all.logger import Logger
@@ -80,7 +81,20 @@ def make_new_local_store(store_migrator):
         'introduced_related_database_ids': [],
         'introduced_pinned_linux_distribution_mister': False,
         'introduced_cifs_scripts': False,
+        'advisories': {'ack': [], 'enabled': True},
+        'news': {'seen': news_seen_before(utc_today()), 'enabled': True},
     }
+
+
+def news_seen_before(day: datetime.date) -> int:
+    """What a store that starts on this day holds as the last news it saw: the day followed by 00, the id
+    right before the ones of the news of that day, which go from 01 to 99. So it gets the news of that
+    day and none from before."""
+    return (day.year * 10000 + day.month * 100 + day.day) * 100
+
+
+def utc_today() -> datetime.date:
+    return datetime.datetime.now(datetime.timezone.utc).date()
 
 
 class WrongMigrationException(Exception):

@@ -21,13 +21,18 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from copy import deepcopy
 from unittest.mock import MagicMock, patch
 from typing import Tuple
 
+from test.advisories_service_tester import AdvisoriesServiceTester
+from test.news_service_tester import NewsServiceTester
 from test.fake_filesystem import FileSystemFactory
 from test.spy_os_utils import SpyOsUtils
-from test.ui_model_test_utils import gather_used_effects
-from test.update_all_service_tester import SettingsScreenTester, UiContextStub, default_databases, local_store
+from test.testing_objects import downloader_ini, ini_with_db_ids
+from test.ui_model_test_utils import gather_conditions, gather_used_effects
+from test.update_all_service_tester import SettingsScreenTester, SettingsScreenPrinterStub, UiContextStub, default_databases, \
+    local_store
 from update_all.config import Config
 from update_all.constants import FILE_MiSTer_ini, FILE_downloader_fingerprints_json, \
     FILE_downloader_launcher_update_script, FILE_downloader_launcher_downloader_script
@@ -38,7 +43,9 @@ from update_all.retroaccount import BenefitState, ChipIdAttachResult
 from update_all import settings_screen as settings_screen_module
 from update_all.settings_screen import CHIP_ID_DEBUG_LOG_PATH, SettingsScreen
 from update_all.settings_screen_model import settings_screen_model
-from update_all.ui_model_utilities import gather_variable_declarations
+from update_all.ui_engine import _Interpolator
+from update_all.ui_engine_dialog_application import UiDialogDrawer, UiDialogDrawerFactory
+from update_all.ui_model_utilities import Key, expand_type, gather_variable_declarations
 
 
 class TestSettingsScreenRoutines(unittest.TestCase):
@@ -47,9 +54,7 @@ class TestSettingsScreenRoutines(unittest.TestCase):
         _, ui = tester()
 
         declared_variables = set(gather_variable_declarations(settings_screen_model()))
-        # <db_id>_installed variables are seeded at runtime from the downloader
-        # fingerprints file, so they are intentionally not declared in the model.
-        initialized_variables = {v for v in ui.variables.keys() if not v.endswith('_installed')}
+        initialized_variables = set(ui.variables.keys())
 
         intersection = declared_variables & initialized_variables
 
@@ -65,231 +70,153 @@ class TestSettingsScreenRoutines(unittest.TestCase):
         self.assertGreaterEqual(len(initialized_effects), 5)
         self.assertEqual(used_effects, initialized_effects)
 
-    def test_initialize_ui___seeds_installed_variables_from_downloader_fingerprints(self):
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                'legacy_db': {'hash': 'abc'},
-                'distribution_mister': {'hash': 'def'},
-                'multidatabases/duke3d': {'hash': 'jkl'},
-                'ajgowans/manualsdb-3do': {'hash': 'mno'},
-                'chipster6502/artworkdb-nes': {'hash': 'pqr'},
-                'not/a_model_db': {'hash': 'ghi'},
-            })},
-        }).create_for_system_scope()
-
-        _, ui = tester(file_system=file_system)
-
-        self.assertEqual('true', ui.get_value('distribution_mister_installed'))
-        # Fingerprint keys are lowercase; db ids are matched case-insensitively.
-        self.assertEqual('true', ui.get_value('MultiDatabases/duke3d_installed'))
-        self.assertEqual('true', ui.get_value('ajgowans/manualsdb-3do_installed'))
-        self.assertEqual('true', ui.get_value('ajgowans_manuals_dbs_installed'))
-        self.assertEqual('true', ui.get_value('chipster6502/artworkdb-nes_installed'))
-        self.assertEqual('true', ui.get_value('chipster6502_artwork_dbs_installed'))
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_screenshots_dbs_installed'))
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_titles_dbs_installed'))
-        self.assertEqual('false', ui.get_value('MultiDatabases/dreamster_installed'))
-        self.assertEqual('false', ui.get_value('Coin-OpCollection/Distribution-MiSTerFPGA_installed'))
-        self.assertNotIn('not/a_model_db_installed', ui.variables)
-
-    def test_initialize_ui___without_fingerprints_file___seeds_all_installed_variables_to_false(self):
+    def test_initialize_ui___adds_the_kinds_of_condition_that_are_used_in_the_model(self):
         _, ui = tester()
 
-        self.assertEqual('false', ui.get_value('distribution_mister_installed'))
-        self.assertEqual('false', ui.get_value('MultiDatabases/duke3d_installed'))
-        self.assertEqual('false', ui.get_value('ajgowans_manuals_dbs_installed'))
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_dbs_installed'))
+        used_kinds = {condition['type'] for condition in gather_conditions(settings_screen_model())}
 
-    def test_initialize_ui___with_only_artwork_pack_fingerprints___sets_only_those_pack_aggregates(self):
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                'chipster6502/artworkdb-nes-titles': {'hash': 'abc'},
-            })},
-        }).create_for_system_scope()
+        self.assertGreaterEqual(len(used_kinds), 1)
+        self.assertEqual(used_kinds, set(ui.conditions))
 
+    def test_initialize_ui___with_a_database_that_is_configured_and_not_installed___holds_only_for_the_kind_that_counts_the_configured_ones(self):
+        file_system = _mister_with_installed_databases([])
+        file_system.write_file_contents(downloader_ini, ini_with_db_ids(_SOME_DB))
         _, ui = tester(file_system=file_system)
+        interpolator = _Interpolator({}, ui, ui.conditions)
 
-        self.assertEqual('true', ui.get_value('chipster6502/artworkdb-nes-titles_installed'))
-        self.assertEqual('true', ui.get_value('chipster6502_artwork_titles_dbs_installed'))
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_screenshots_dbs_installed'))
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_dbs_installed'))
+        self.assertEqual((False, True), (
+            interpolator.check({'type': 'any_database_installed', 'db_ids': [_SOME_DB]}),
+            interpolator.check({'type': 'any_database_configured_or_installed', 'db_ids': [_SOME_DB]}),
+        ))
 
-    def test_initialize_ui___without_manual_fingerprints___sets_manuals_installed_to_false(self):
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                'legacy_db': {'hash': 'abc'},
-            })},
-        }).create_for_system_scope()
+    def test_initialize_ui___after_uninstalling_the_last_manual_that_was_installed___its_menu_offers_no_uninstall_any_more(self):
+        model = settings_screen_model()
+        drawer = _RecordingDrawer(keys={'Database Uninstalled': Key.ENTER})
+        sut, ui, file_system = _settings_screen_on_a_mister(drawer, installed_db_ids=['ajgowans/manualsdb-3do'])
+        section_factory = sut.initialize_ui(ui)
+        interpolator = _Interpolator({}, ui, ui.conditions)
+        manuals_menu = section_factory.create_ui_section('menu', _expanded_item(model, 'game_manuals_en_db_menu'), interpolator)
+        manuals_menu.process_key()
+        actions_before = drawer.actions()
 
-        _, ui = tester(file_system=file_system)
+        uninstall = _uninstall_screen_of(_entry_of(model, 'game_manuals_en_db_menu', '# 3DO')['actions']['uninstall'])
+        section_factory.create_ui_section('uninstall_db', uninstall, interpolator).process_key()
+        manuals_menu.process_key()
 
-        self.assertEqual('false', ui.get_value('ajgowans_manuals_dbs_installed'))
+        self.assertEqual('{}', file_system.read_file_contents(FILE_downloader_fingerprints_json))
+        self.assertIn('Uninstall All', actions_before)
+        self.assertNotIn('Uninstall', drawer.actions())
+        self.assertNotIn('Uninstall All', drawer.actions())
 
-    def test_initialize_ui___with_unreadable_fingerprints_file___seeds_all_installed_variables_to_false(self):
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': 'not json at all'},
-        }).create_for_system_scope()
+    def test_initialize_ui___makes_the_section_of_the_advisories_with_the_service_it_was_given(self):
+        settings_screen_store, service_store = _store_with_acknowledged_advisories([]), _store_with_acknowledged_advisories(['first'])
+        sut, ui = tester(store=settings_screen_store, advisories_service=_advisories_service_over(service_store), file_system=_mister_with_installed_databases([_SOME_DB]), initialize_ui=False)
+        section = _advisories_section_of(sut, ui, *_THREE_ADVISORIES)
 
-        _, ui = tester(file_system=file_system)
+        in_turn = _advisory_in_turn(section)
+        ui.set_value(_ADVISORY_TURN, 'done')
+        next_in_turn = _advisory_in_turn(section)
 
-        self.assertEqual('false', ui.get_value('ajgowans_manuals_dbs_installed'))
+        self.assertEqual(('second', 'third'), (in_turn, next_in_turn))
+        self.assertEqual(['first', 'second'], service_store.get_acknowledged_advisories())
+        self.assertEqual([], settings_screen_store.get_acknowledged_advisories())
 
-    def test_reconcile_uninstalled_database___for_a_model_database___clears_its_state_and_ignores_unknown_ids(self):
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({})},
-        }).create_for_system_scope()
-        coin_op = 'Coin-OpCollection/Distribution-MiSTerFPGA'
-        config = Config(databases={'jtcores', coin_op})
-        sut, ui = tester(config=config, file_system=file_system)
+    def test_initialize_ui___every_time_the_settings_screen_is_opened___makes_a_new_section_of_the_advisories_with_the_service_it_was_given(self):
+        settings_screen_store, service_store = _store_with_acknowledged_advisories([]), _store_with_acknowledged_advisories(['first'])
+        sut, ui = tester(store=settings_screen_store, advisories_service=_advisories_service_over(service_store), file_system=_mister_with_installed_databases([_SOME_DB]), initialize_ui=False)
+        section = _advisories_section_of(sut, ui, *_THREE_ADVISORIES)
+        _advisory_in_turn(section)
+        ui.set_value(_ADVISORY_TURN, 'later')
+        same_opening = _advisory_in_turn(section)
+
+        once_more = _advisory_in_turn(_advisories_section_of(sut, ui, *_THREE_ADVISORIES))
+
+        self.assertEqual(('third', 'second'), (same_opening, once_more))
+        self.assertEqual(['first'], service_store.get_acknowledged_advisories())
+        self.assertEqual([], settings_screen_store.get_acknowledged_advisories())
+
+    def test_initialize_ui___makes_the_section_of_the_news_with_the_service_it_was_given(self):
+        settings_screen_store, service_store = _store_with_last_seen_news(0), _store_with_last_seen_news(_THREE_NEWS[0])
+        sut, ui = tester(store=settings_screen_store, news_service=_news_service_over(service_store), initialize_ui=False)
+        section = _news_section_of(sut, ui, *_THREE_NEWS)
+
+        shown = _news_shown(section)
+        shown_next = _news_shown(section)
+
+        self.assertEqual((_THREE_NEWS[1], _THREE_NEWS[2]), (shown, shown_next))
+        self.assertEqual((_THREE_NEWS[1], 0), (service_store.get_last_seen_news(), settings_screen_store.get_last_seen_news()))
+
+    def test_initialize_ui___every_time_the_settings_screen_is_opened___makes_a_new_section_of_the_news_with_the_service_it_was_given(self):
+        settings_screen_store, service_store = _store_with_last_seen_news(0), _store_with_last_seen_news(_THREE_NEWS[0])
+        sut, ui = tester(store=settings_screen_store, news_service=_news_service_over(service_store), initialize_ui=False)
+        _news_shown(_news_section_of(sut, ui, *_THREE_NEWS))
+
+        once_more = _news_shown(_news_section_of(sut, ui, *_THREE_NEWS))
+
+        self.assertEqual(_THREE_NEWS[1], once_more)
+        self.assertEqual((_THREE_NEWS[0], 0), (service_store.get_last_seen_news(), settings_screen_store.get_last_seen_news()))
+
+    def test_initialize_ui___makes_the_sections_of_the_advisories_and_of_the_news_each_with_its_own_service(self):
+        store = _store_with_last_seen_news(0)
+        sut, ui = tester(store=store, file_system=_mister_with_installed_databases([_SOME_DB]), initialize_ui=False)
+
+        in_turn = _advisory_in_turn(_advisories_section_of(sut, ui, *_THREE_ADVISORIES))
+        shown = _news_shown(_news_section_of(sut, ui, *_THREE_NEWS))
+
+        self.assertEqual(('first', _THREE_NEWS[0]), (in_turn, shown))
+
+    def test_reconcile_uninstalled_databases___with_a_database_that_is_out_of_the_catalog___switches_off_the_rest(self):
+        config = Config(databases={'JTCORES'})
+        sut, ui = tester(config=config)
         ui.set_value('jotego_updater', 'true')
-        ui.set_value('jtcores_installed', 'true')
-        ui.set_value('coin_op_collection_downloader', 'true')
-        ui.set_value(f'{coin_op}_installed', 'true')
 
-        sut.reconcile_uninstalled_database(ui, 'jtcores')
-        sut.reconcile_uninstalled_database(ui, coin_op.lower())
-        sut.reconcile_uninstalled_database(ui, 'custom/unknown-db')
+        sut.reconcile_uninstalled_databases(ui, ('Some/Removed-DB', 'jtcores'))
 
         self.assertEqual('false', ui.get_value('jotego_updater'))
-        self.assertEqual('false', ui.get_value('jtcores_installed'))
-        self.assertFalse(config.is_database_enabled('jtcores'))
-        self.assertEqual('false', ui.get_value('coin_op_collection_downloader'))
-        self.assertEqual('false', ui.get_value(f'{coin_op}_installed'))
-        self.assertFalse(config.is_database_enabled(coin_op))
-
-    def test_reconcile_failed_bulk_uninstall___updates_only_removed_database_state(self):
-        remaining = 'MultiDatabases/mister-quake'
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                remaining: {'hash': 'abc'},
-            })},
-        }).create_for_system_scope()
-        config = Config(databases={'JTCORES', remaining})
-        sut, ui = tester(config=config, file_system=file_system)
-        ui.set_value('jotego_updater', 'true')
-        ui.set_value('jtcores_installed', 'true')
-        ui.set_value(remaining, 'true')
-        ui.set_value(f'{remaining}_installed', 'true')
-
-        sut.reconcile_failed_bulk_uninstall(ui, ('jtcores', remaining))
-
-        self.assertEqual('false', ui.get_value('jotego_updater'))
-        self.assertEqual('false', ui.get_value('jtcores_installed'))
         self.assertFalse(config.is_database_enabled('JTCORES'))
-        self.assertEqual('true', ui.get_value(remaining))
-        self.assertEqual('true', ui.get_value(f'{remaining}_installed'))
-        self.assertTrue(config.is_database_enabled(remaining))
 
-    def test_reconcile_failed_bulk_uninstall___keeps_manuals_aggregate_until_last_manual_is_removed(self):
-        first = 'ajgowans/manualsdb-3do'
-        second = 'ajgowans/manualsdb-megadrive'
-        not_previously_installed = 'ajgowans/manualsdb-pokemonmini'
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                second: {'hash': 'abc'},
-            })},
-        }).create_for_system_scope()
-        config = Config(databases={first, second, not_previously_installed})
-        sut, ui = tester(config=config, file_system=file_system)
-        for db_id in (first, second):
+    def test_reconcile_uninstalled_databases___with_a_manual___switches_it_off_and_unapplies_the_selection_of_all_of_them(self):
+        uninstalled, kept = 'ajgowans/manualsdb-3do', 'ajgowans/manualsdb-megadrive'
+        config = Config(databases={uninstalled, kept})
+        sut, ui = tester(config=config)
+        for db_id in (uninstalled, kept):
             ui.set_value(db_id, 'true')
-            ui.set_value(f'{db_id}_installed', 'true')
-        ui.set_value(not_previously_installed, 'true')
-        ui.set_value(f'{not_previously_installed}_installed', 'false')
         ui.set_value('ajgowans_manuals_dbs_general_selector', 'true')
-        ui.set_value('ajgowans_manuals_dbs_installed', 'true')
 
-        sut.reconcile_failed_bulk_uninstall(ui, (first, second, not_previously_installed))
+        sut.reconcile_uninstalled_databases(ui, (uninstalled,))
 
-        self.assertEqual('false', ui.get_value(first))
-        self.assertEqual('false', ui.get_value(f'{first}_installed'))
-        self.assertEqual('true', ui.get_value(f'{second}_installed'))
-        self.assertEqual('true', ui.get_value('ajgowans_manuals_dbs_installed'))
+        self.assertEqual(('false', 'true'), (ui.get_value(uninstalled), ui.get_value(kept)))
         self.assertEqual('false', ui.get_value('ajgowans_manuals_dbs_general_selector'))
-        self.assertTrue(config.is_database_enabled(not_previously_installed))
+        self.assertEqual((False, True), (config.is_database_enabled(uninstalled), config.is_database_enabled(kept)))
 
-        file_system.write_file_contents(FILE_downloader_fingerprints_json, '{}')
-        sut.reconcile_failed_bulk_uninstall(ui, (first, second))
-
-        self.assertEqual('false', ui.get_value('ajgowans_manuals_dbs_installed'))
-
-    def test_reconcile_failed_bulk_uninstall___with_unreadable_fingerprints___preserves_state(self):
-        db_id = 'MultiDatabases/duke3d'
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': 'not json'},
-        }).create_for_system_scope()
-        config = Config(databases={db_id})
-        sut, ui = tester(config=config, file_system=file_system)
-        ui.set_value(db_id, 'true')
-        ui.set_value(f'{db_id}_installed', 'true')
-
-        sut.reconcile_failed_bulk_uninstall(ui, (db_id, 'MultiDatabases/mister-quake'))
-
-        self.assertEqual('true', ui.get_value(db_id))
-        self.assertEqual('true', ui.get_value(f'{db_id}_installed'))
-        self.assertTrue(config.is_database_enabled(db_id))
-
-    def test_reconcile_failed_bulk_uninstall___keeps_artwork_aggregate_until_last_artwork_database_is_removed(self):
-        first = 'chipster6502/artworkdb-3do'
-        second = 'chipster6502/artworkdb-nes'
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                second: {'hash': 'abc'},
-            })},
-        }).create_for_system_scope()
-        config = Config(databases={first, second})
-        sut, ui = tester(config=config, file_system=file_system)
-        for db_id in (first, second):
-            ui.set_value(f'{db_id}_installed', 'true')
-        ui.set_value('chipster6502_artwork_dbs_installed', 'true')
+    def test_reconcile_uninstalled_databases___with_an_artwork_database___switches_it_off_and_unapplies_the_selection_of_all_of_them(self):
+        uninstalled, kept = 'chipster6502/artworkdb-3do', 'chipster6502/artworkdb-nes'
+        config = Config(databases={uninstalled, kept})
+        sut, ui = tester(config=config)
         ui.set_value('chipster6502_artwork_dbs_general_selector', 'true')
 
-        sut.reconcile_failed_bulk_uninstall(ui, (first, second))
+        sut.reconcile_uninstalled_databases(ui, (uninstalled,))
 
-        self.assertEqual('false', ui.get_value(first))
-        self.assertEqual('false', ui.get_value(f'{first}_installed'))
-        self.assertEqual('true', ui.get_value(f'{second}_installed'))
-        self.assertEqual('true', ui.get_value('chipster6502_artwork_dbs_installed'))
+        self.assertEqual(('false', 'true'), (ui.get_value(uninstalled), ui.get_value(kept)))
         self.assertEqual('false', ui.get_value('chipster6502_artwork_dbs_general_selector'))
+        self.assertEqual((False, True), (config.is_database_enabled(uninstalled), config.is_database_enabled(kept)))
 
-        file_system.write_file_contents(FILE_downloader_fingerprints_json, '{}')
-        sut.reconcile_failed_bulk_uninstall(ui, (second,))
-
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_dbs_installed'))
-
-    def test_reconcile_failed_bulk_uninstall___updates_only_the_artwork_pack_that_lost_a_database(self):
-        removed = 'chipster6502/artworkdb-3do-screenshots'
-        kept = 'chipster6502/artworkdb-nes-screenshots'
-        file_system = FileSystemFactory.from_state(files={
-            FILE_downloader_fingerprints_json: {'content': json.dumps({
-                kept: {'hash': 'abc'},
-            })},
-        }).create_for_system_scope()
-        config = Config(databases={removed, kept})
-        sut, ui = tester(config=config, file_system=file_system)
-        for db_id in (removed, kept):
-            ui.set_value(f'{db_id}_installed', 'true')
+    def test_reconcile_uninstalled_databases___with_a_database_of_an_artwork_pack___unapplies_the_selection_of_that_pack_only(self):
+        uninstalled, kept = 'chipster6502/artworkdb-3do-screenshots', 'chipster6502/artworkdb-nes-screenshots'
+        config = Config(databases={uninstalled, kept})
+        sut, ui = tester(config=config)
         for variable in ('chipster6502_artwork_dbs_general_selector',
                          'chipster6502_artwork_screenshots_dbs_general_selector',
                          'chipster6502_artwork_titles_dbs_general_selector'):
             ui.set_value(variable, 'true')
-        ui.set_value('chipster6502_artwork_screenshots_dbs_installed', 'true')
 
-        sut.reconcile_failed_bulk_uninstall(ui, (removed, kept))
+        sut.reconcile_uninstalled_databases(ui, (uninstalled,))
 
-        self.assertEqual('false', ui.get_value(removed))
-        self.assertEqual('true', ui.get_value(kept))
+        self.assertEqual(('false', 'true'), (ui.get_value(uninstalled), ui.get_value(kept)))
         self.assertEqual('1', ui.get_value('chipster6502_artwork_screenshots_selected_count'))
-        self.assertEqual('true', ui.get_value('chipster6502_artwork_screenshots_dbs_installed'))
         self.assertEqual('false', ui.get_value('chipster6502_artwork_screenshots_dbs_general_selector'))
         self.assertEqual('true', ui.get_value('chipster6502_artwork_titles_dbs_general_selector'))
         self.assertEqual('true', ui.get_value('chipster6502_artwork_dbs_general_selector'))
-
-        file_system.write_file_contents(FILE_downloader_fingerprints_json, '{}')
-        sut.reconcile_failed_bulk_uninstall(ui, (kept,))
-
-        self.assertEqual('false', ui.get_value('chipster6502_artwork_screenshots_dbs_installed'))
-        self.assertEqual('0', ui.get_value('chipster6502_artwork_screenshots_selected_count'))
 
     def test_initialize_ui___with_missing_zaparoo_frontend_store_field___defaults_it_to_false(self):
         store = local_store()
@@ -521,6 +448,28 @@ class TestSettingsScreenRoutines(unittest.TestCase):
         _sut, ui = tester(store=store)
 
         self.assertEqual(MIRROR_ANDI_BR, ui.get_value('mirror'))
+
+    def test_initialize_ui___with_the_advisories_turned_on_or_off_in_the_store___loads_that_into_their_variable(self):
+        for enabled, expected in ((True, 'true'), (False, 'false')):
+            with self.subTest(enabled=enabled):
+                store = local_store()
+                store.set_advisories_enabled(enabled)
+
+                _sut, ui = tester(store=store)
+
+                self.assertEqual(expected, ui.get_value('advisories_enabled'))
+
+    def test_initialize_ui___with_the_news_turned_on_or_off_in_the_store___loads_that_into_their_variable_whatever_the_advisories_are(self):
+        for enabled, expected in ((True, 'true'), (False, 'false')):
+            for advisories_enabled in (True, False):
+                with self.subTest(enabled=enabled, advisories_enabled=advisories_enabled):
+                    store = local_store()
+                    store.set_news_enabled(enabled)
+                    store.set_advisories_enabled(advisories_enabled)
+
+                    _sut, ui = tester(store=store)
+
+                    self.assertEqual((expected, str(advisories_enabled).lower()), (ui.get_value('news_enabled'), ui.get_value('advisories_enabled')))
 
     def test_initialize_ui___without_mirror_anywhere___keeps_the_mirror_variable_on_a_value_the_formatter_reads_as_off(self):
         _sut, ui = tester()
@@ -1413,7 +1362,7 @@ class TestSettingsScreenRoutines(unittest.TestCase):
 
 
 
-def tester(config: Config = None, store: LocalStore = None, mister_video_mode_service=None, initialize_ui=True, ui_runtime=None, file_system=None, retroaccount=None, os_utils=None, retroachievements_service=None, ao_service=None) -> Tuple[SettingsScreen, UiContextStub]:
+def tester(config: Config = None, store: LocalStore = None, mister_video_mode_service=None, initialize_ui=True, ui_runtime=None, file_system=None, retroaccount=None, os_utils=None, retroachievements_service=None, ao_service=None, advisories_service=None, news_service=None) -> Tuple[SettingsScreen, UiContextStub]:
     ui = UiContextStub()
     config_provider = GenericProvider[Config]()
     config_provider.initialize(config or Config(databases=default_databases()))
@@ -1429,10 +1378,145 @@ def tester(config: Config = None, store: LocalStore = None, mister_video_mode_se
         os_utils=os_utils,
         retroachievements_service=retroachievements_service,
         ao_service=ao_service,
+        advisories_service=advisories_service,
+        news_service=news_service,
     )
     if initialize_ui:
         settings_screen.initialize_ui(ui)
     return settings_screen, ui
+
+
+_SOME_DB = 'Some/DB'
+
+
+_THREE_ADVISORIES = tuple({'id': advisory_id, 'if': {'type': 'any_database_installed', 'db_ids': [_SOME_DB]}} for advisory_id in ('first', 'second', 'third'))
+
+
+_ADVISORY_TURN = 'some_turn'
+
+
+def _advisories_section_of(sut, ui, *advisories):
+    section_factory = sut.initialize_ui(ui)
+    ui.set_value(_ADVISORY_TURN, 'open')
+    return section_factory.create_ui_section('advisories', {
+        'ui': 'advisories',
+        'turn_variable': _ADVISORY_TURN,
+        'entries': [{**advisory, 'effects': [{'type': 'its_turn', 'id': advisory['id']}]} for advisory in advisories],
+    }, _Interpolator({}, ui, ui.conditions))
+
+
+def _advisory_in_turn(section):
+    return section.process_key().chain[0].get('id')
+
+
+def _store_with_acknowledged_advisories(acknowledged):
+    store = local_store()
+    store.set_acknowledged_advisories(list(acknowledged))
+    store.mark_as_cleaned()
+    return store
+
+
+def _advisories_service_over(store):
+    store_provider = GenericProvider[LocalStore]()
+    store_provider.initialize(store)
+    return AdvisoriesServiceTester(store_provider=store_provider)
+
+
+_THREE_NEWS = (2026121001, 2026121002, 2026121501)
+
+
+def _news_section_of(sut, ui, *news_ids):
+    section_factory = sut.initialize_ui(ui)
+    return section_factory.create_ui_section('news', {
+        'ui': 'news',
+        'entries': [{'id': news_id, 'effects': [{'type': 'its_screen', 'id': news_id}]} for news_id in news_ids],
+    }, _Interpolator({}, ui, ui.conditions))
+
+
+def _news_shown(section):
+    return section.process_key().chain[0].get('id')
+
+
+def _store_with_last_seen_news(news_id):
+    store = local_store()
+    store.set_last_seen_news(news_id)
+    store.mark_as_cleaned()
+    return store
+
+
+def _news_service_over(store):
+    store_provider = GenericProvider[LocalStore]()
+    store_provider.initialize(store)
+    return NewsServiceTester(store_provider=store_provider)
+
+
+def _mister_with_installed_databases(db_ids):
+    return FileSystemFactory.from_state(files={
+        FILE_downloader_fingerprints_json: {'content': json.dumps({db_id: {} for db_id in db_ids})},
+    }).create_for_system_scope()
+
+
+def _settings_screen_on_a_mister(drawer, installed_db_ids):
+    file_system = _mister_with_installed_databases(installed_db_ids)
+    os_utils = SpyOsUtils()
+    os_utils.execute_process_action = lambda: file_system.write_file_contents(FILE_downloader_fingerprints_json, '{}')
+    config_provider = GenericProvider[Config]()
+    config_provider.initialize(Config(databases=default_databases()))
+    store_provider = GenericProvider[LocalStore]()
+    store_provider.initialize(local_store())
+    settings_screen = SettingsScreenTester(
+        config_provider=config_provider,
+        store_provider=store_provider,
+        file_system=file_system,
+        os_utils=os_utils,
+        settings_screen_printer=SettingsScreenPrinterStub(factory=_DrawerFactory(drawer)),
+    )
+    return settings_screen, UiContextStub(), file_system
+
+
+def _expanded_item(model, name):
+    data = deepcopy(model['items'][name])
+    expand_type(data, model['base_types'])
+    return data
+
+
+def _entry_of(model, menu, title):
+    return next(entry for entry in model['items'][menu]['entries'] if entry.get('title') == title)
+
+
+def _uninstall_screen_of(action):
+    yes = action['chain'][0]['actions'][0]
+    return yes['fixed'][0]
+
+
+class _DrawerFactory(UiDialogDrawerFactory):
+    def __init__(self, drawer):
+        self._drawer = drawer
+
+    def create_ui_dialog_drawer(self, _interpolator):
+        return self._drawer
+
+
+class _RecordingDrawer(UiDialogDrawer):
+    def __init__(self, keys):
+        self._keys = keys
+        self._header = None
+        self._actions = []
+        self._painted_actions = []
+
+    def start(self, data):
+        self._header = data.get('header', '')
+        self._actions = []
+
+    def add_action(self, action, is_selected=False):
+        self._actions.append(action)
+
+    def paint(self):
+        self._painted_actions = self._actions
+        return self._keys.get(self._header, Key.NONE)
+
+    def actions(self):
+        return list(self._painted_actions)
 
 
 class _RetroAchievementsServiceStub:
