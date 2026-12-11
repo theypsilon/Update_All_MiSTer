@@ -1,0 +1,245 @@
+{
+  "sections": [
+    {
+      "categories": [
+        {
+          "category": "computer",
+          "files": [
+            {
+              "name": "MSX",
+              "type": "standalone"
+            },
+            {
+              "name": "PC6001",
+              "type": "standalone"
+            },
+            {
+              "name": "TSConf",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "console",
+          "files": [
+            {
+              "name": "BandaiPippin",
+              "type": "standalone"
+            }
+          ]
+        }
+      ],
+      "date": "2026-12-11",
+      "timestamps": [
+        1796978187
+      ],
+      "title": "Updated TODAY (2026-12-11)",
+      "type": "today"
+    },
+    {
+      "categories": [
+        {
+          "category": "arcade",
+          "files": [
+            {
+              "name": "Arabian Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Blue Print Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Champion Baseball Core",
+              "type": "standalone"
+            },
+            {
+              "name": "DECOCassette Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Irem M90 Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Kangaroo Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Kyugo Core",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Afega MD Core",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Gunnail MD Core",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Macross 2MD Core",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Raphero MD Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Pole Position Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Qix Core",
+              "type": "standalone"
+            },
+            {
+              "name": "S32 Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Arabian MRA: Arabian",
+              "type": "standalone"
+            },
+            {
+              "name": "Blue Print MRAs: Blue Print, Grasspin, Saturn",
+              "type": "standalone"
+            },
+            {
+              "name": "Champion Baseball MRAs: Champion Base Ball Part-2, Champion Base Ball, Exciting Soccer II, Exciting Soccer, Talbot",
+              "type": "standalone"
+            },
+            {
+              "name": "Irem M90 MRAs: Bomber Man - Dyna Blaster, Bomber Man World - New Dyna Blaster - Global Quest, Risky Challenge",
+              "type": "standalone"
+            },
+            {
+              "name": "Kyugo MRAs: Airwolf, Flashgal, Gyrodine, Legend, Repulse, SRD Mission",
+              "type": "standalone"
+            },
+            {
+              "name": "MrJong MRA: Mr. Jong",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Afega MD MRAs: Bubble 2000 [MD], Guardian Storm (horizontal not encrypted) [MD], Mang-Chi [MD], Pop's Pop's [MD], Spectrum 2000 (vertical Korea) [MD], Stagger I (Japan) [MD]",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Gunnail MD MRAs: Acrobat Mission [MD], Air Attack (set 1) [MD], Bio-ship Paladin [MD], Black Heart [MD], Bombjack Twin (set 1) [MD], Dolmen [MD], GunNail (28th May. 1992) [MD], Hacha Mecha Fighter (19th Sep. 1991 protected set 1) [MD], Koutetsu Yousai Strahl (World) [MD], Many Block [MD], Nouryoku Koujou Iinkai [MD], Puzzle World [MD], S.S. Mission [MD], Saboten Bombers (set 1) [MD], Super Spacefortress Macross - Chou-Jikuu Yousai Macross [MD], Task Force Harrier [MD], Thunder Dragon (8th Jan. 1992 unprotected) [MD], Tom Tom Magic [MD], Twin Action [MD], US AAF Mustang (25th May. 1990) [MD], Vandyke (Japan) [MD]",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Macross 2MD MRAs: Power Instinct (USA) [MD], Super Spacefortress Macross II - Chou-Jikuu Yousai Macross II [MD], Thunder Dragon 2 (9th Nov. 1993) [MD]",
+              "type": "standalone"
+            },
+            {
+              "name": "NMK16_Raphero MD MRA: Arcadia (NMK) [MD]",
+              "type": "standalone"
+            },
+            {
+              "name": "Pole Position MRAs: Pole Position II, Pole Position",
+              "type": "standalone"
+            },
+            {
+              "name": "Qix MRAs: Complex X, Space Dungeon",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "computer",
+          "files": [
+            {
+              "name": "DECAlphaStation200",
+              "type": "standalone"
+            },
+            {
+              "name": "HP9K385",
+              "type": "standalone"
+            },
+            {
+              "name": "HP9K715",
+              "type": "standalone"
+            },
+            {
+              "name": "IBMRS6K7248_90MHz",
+              "type": "standalone"
+            },
+            {
+              "name": "MacPPC7300_OC",
+              "type": "standalone"
+            },
+            {
+              "name": "Minimig",
+              "type": "standalone"
+            },
+            {
+              "name": "Osborne",
+              "type": "standalone"
+            },
+            {
+              "name": "P2000T",
+              "type": "standalone"
+            },
+            {
+              "name": "SGIIndy",
+              "type": "standalone"
+            },
+            {
+              "name": "TatungEinstein",
+              "type": "standalone"
+            },
+            {
+              "name": "VideoBrain",
+              "type": "standalone"
+            },
+            {
+              "name": "XL1200",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "console",
+          "files": [
+            {
+              "name": "Odyssey2",
+              "type": "standalone"
+            },
+            {
+              "name": "PCFX",
+              "type": "standalone"
+            }
+          ]
+        }
+      ],
+      "timestamps": [
+        1796371925,
+        1796428827,
+        1796453270,
+        1796486929,
+        1796510763,
+        1796528700,
+        1796561745,
+        1796591273,
+        1796645365,
+        1796696272,
+        1796736358,
+        1796816710,
+        1796869670,
+        1796923115
+      ],
+      "title": "Other files updated in the LAST 7 DAYS",
+      "type": "latest_7_days"
+    }
+  ],
+  "summary": {
+    "no_sections_msg": [
+      "No cores have been updated in the LAST 7 DAYS!"
+    ],
+    "rbf_reverse_mappings": 2064,
+    "total_file_updates": 2436,
+    "unique_files": 1242
+  }
+}
