@@ -1,0 +1,185 @@
+{
+  "sections": [
+    {
+      "categories": [
+        {
+          "category": "computer",
+          "files": [
+            {
+              "name": "PCAT-286",
+              "type": "standalone"
+            }
+          ]
+        }
+      ],
+      "date": "2026-12-19",
+      "timestamps": [
+        1797672240,
+        1797689097
+      ],
+      "title": "Updated TODAY (2026-12-19)",
+      "type": "today"
+    },
+    {
+      "categories": [
+        {
+          "category": "arcade",
+          "files": [
+            {
+              "name": "Arabian Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Blue Print Core",
+              "type": "standalone"
+            },
+            {
+              "name": "DECOCassette Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Kangaroo Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Killer Instinct Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Kyugo Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Laserdisc Games Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Pole Position Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Qix Core",
+              "type": "standalone"
+            },
+            {
+              "name": "S32 Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Space Duel Core",
+              "type": "standalone"
+            },
+            {
+              "name": "UPLFramebuffer Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Vastar Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Arabian MRA: Arabian",
+              "type": "standalone"
+            },
+            {
+              "name": "DECOCassette MRAs: Angler Dangler, Astro Fantasia, Boulder Dash, Burnin Rubber, Cluster Buster, DS Telejan, Fighting Ice Hockey, Flash Boy, Lock'n'Chase, Mission-X, Night Star, Pro Bowling, Pro Soccer, Pro Tennis, Rootin' Tootin', Scrum Try, Super Astro Fighter, Sweet Heart, Terranean, Tornado",
+              "type": "standalone"
+            },
+            {
+              "name": "Kangaroo MRAs: BanBam, Funky Fish, Ikki, Kangaroo, Markham, Strength & Skill",
+              "type": "standalone"
+            },
+            {
+              "name": "Laserdisc Games MRAs: Cliff Hanger, Dragon's Lair, Dragon's Lair II - Time Warp, Dragon's Lair II - Time Warp, Dragon's Lair, Space Ace, Super Don Quix-ote, Thayer's Quest",
+              "type": "standalone"
+            },
+            {
+              "name": "Qix MRAs: Complex X, Kram, Qix, Slither, Space Dungeon, The Electric Yo-Yo, Zoo Keeper",
+              "type": "standalone"
+            },
+            {
+              "name": "Space Duel MRA: Space Duel",
+              "type": "standalone"
+            },
+            {
+              "name": "UPLFramebuffer MRAs: Ark Area, Atomic Robo-Kid, Mutant Night, Ninja-Kid II, Ninjakun Majou No Bouken, Nova 2001, Omega Fighter, Penguin-Kun Wars, Raiders5, XX Mission",
+              "type": "standalone"
+            },
+            {
+              "name": "Vastar MRAs: Battle Cruiser M-12, Changes, Dog Fight, Espial, Funky Bee, Hoccer, Hopper Robo, Marine Boy, Mogu Chan, Net Wars, Planet Probe, Sky Lancer, Springer, The Bounty, The Percussor, Wanted, Zodiack, Vastar",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "computer",
+          "files": [
+            {
+              "name": "Apple-IIgs",
+              "type": "standalone"
+            },
+            {
+              "name": "Apple-Lisa",
+              "type": "standalone"
+            },
+            {
+              "name": "MSX",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "console",
+          "files": [
+            {
+              "name": "CDi",
+              "type": "standalone"
+            },
+            {
+              "name": "NGage",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "system",
+          "files": [
+            {
+              "name": "gamecontrollerdb",
+              "type": "standalone"
+            }
+          ]
+        }
+      ],
+      "timestamps": [
+        1797040519,
+        1797093189,
+        1797143954,
+        1797200182,
+        1797221064,
+        1797257058,
+        1797356657,
+        1797393922,
+        1797435901,
+        1797438280,
+        1797439498,
+        1797448063,
+        1797470678,
+        1797564258,
+        1797603870,
+        1797614728,
+        1797621958
+      ],
+      "title": "Other files updated in the LAST 7 DAYS",
+      "type": "latest_7_days"
+    }
+  ],
+  "summary": {
+    "no_sections_msg": [
+      "No cores have been updated in the LAST 7 DAYS!"
+    ],
+    "rbf_reverse_mappings": 2082,
+    "total_file_updates": 2476,
+    "unique_files": 1262
+  }
+}
