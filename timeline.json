@@ -1,0 +1,144 @@
+{
+  "sections": [
+    {
+      "categories": [
+        {
+          "category": "system",
+          "files": [
+            {
+              "name": "gamecontrollerdb",
+              "type": "standalone"
+            }
+          ]
+        }
+      ],
+      "date": "2027-01-02",
+      "timestamps": [
+        1798862656
+      ],
+      "title": "Updated TODAY (2027-01-02)",
+      "type": "today"
+    },
+    {
+      "categories": [
+        {
+          "category": "arcade",
+          "files": [
+            {
+              "name": "Black Widow Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Laserdisc Games Core",
+              "type": "standalone"
+            },
+            {
+              "name": "ST-V Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Taito Z Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Vastar Core",
+              "type": "standalone"
+            },
+            {
+              "name": "Black Widow MRAs: Black Widow, Gravitar",
+              "type": "standalone"
+            },
+            {
+              "name": "Laserdisc Games MRAs: Cliff Hanger, Dragon's Lair II - Time Warp, Dragon's Lair, Space Ace, Super Don Quix-ote, Thayer's Quest",
+              "type": "standalone"
+            },
+            {
+              "name": "Taito Z MRAs: Chase H.Q., Double Axle",
+              "type": "standalone"
+            },
+            {
+              "name": "UPLFramebuffer MRA: Penguin-Kun Wars",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "computer",
+          "files": [
+            {
+              "name": "C128",
+              "type": "standalone"
+            },
+            {
+              "name": "CBM-II",
+              "type": "standalone"
+            },
+            {
+              "name": "IBMRS6K7248",
+              "type": "standalone"
+            },
+            {
+              "name": "MSX",
+              "type": "standalone"
+            },
+            {
+              "name": "MacIIsi",
+              "type": "standalone"
+            },
+            {
+              "name": "VideoBrain",
+              "type": "standalone"
+            }
+          ]
+        },
+        {
+          "category": "console",
+          "files": [
+            {
+              "name": "NDS",
+              "type": "standalone"
+            },
+            {
+              "name": "NGage",
+              "type": "standalone"
+            },
+            {
+              "name": "Saturn",
+              "type": "standalone"
+            },
+            {
+              "name": "TurboGrafx16",
+              "type": "standalone"
+            }
+          ]
+        }
+      ],
+      "timestamps": [
+        1798314244,
+        1798320245,
+        1798363454,
+        1798392209,
+        1798443907,
+        1798502045,
+        1798671859,
+        1798719354,
+        1798745118,
+        1798753475,
+        1798755883,
+        1798764288,
+        1798820674,
+        1798825157
+      ],
+      "title": "Other files updated in the LAST 7 DAYS",
+      "type": "latest_7_days"
+    }
+  ],
+  "summary": {
+    "no_sections_msg": [
+      "No cores have been updated in the LAST 7 DAYS!"
+    ],
+    "rbf_reverse_mappings": 2106,
+    "total_file_updates": 2526,
+    "unique_files": 1294
+  }
+}
