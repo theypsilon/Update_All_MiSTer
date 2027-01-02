@@ -1,0 +1,110 @@
+{
+    "db_id": "update_all_mister",
+    "files": {
+        "Scripts/.config/update_all/update_all.pyz": {
+            "size": 1155085,
+            "hash": "b08be90e3aadcdf9278d672012e29d1e",
+            "tags": [
+                2,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/update_all.pyz"
+        },
+        "Scripts/.config/update_all/settings_screen_model.json.zip": {
+            "size": 55057,
+            "hash": "f6f1a96db2db766a993321622948307a",
+            "tags": [
+                2,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/settings_screen_model.json.zip"
+        },
+        "Scripts/.config/update_all/mad_db.json.zip": {
+            "size": 91100,
+            "hash": "d9bc27f6b07369e87cea854b998519b1",
+            "tags": [
+                2,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/mad_db.json.zip"
+        },
+        "Scripts/.config/update_all/pocket_firmware_details.json": {
+            "size": 235,
+            "hash": "2cc9cf3c987a5910e0122d07054c8c9e",
+            "tags": [
+                2,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/pocket_firmware_details.json"
+        },
+        "Scripts/.config/update_all/timeline_plus.enc": {
+            "size": 73728,
+            "hash": "aa480c3939d152a3645e1e4a17761603",
+            "tags": [
+                2,
+                1,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/timeline_plus.enc"
+        },
+        "Scripts/.config/update_all/timeline.json": {
+            "size": 3380,
+            "hash": "0b7f023f6c847cd8601ea1ad5e22b009",
+            "tags": [
+                2,
+                1,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/timeline.json"
+        },
+        "Scripts/.config/update_all/Linker.rbf": {
+            "size": 2364360,
+            "hash": "b94ecd33c082c6ab78ffc6347ae65829",
+            "tags": [
+                2,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/Linker.rbf"
+        },
+        "Scripts/update_all.sh": {
+            "size": 8628,
+            "hash": "035fae5927b86d0d8d9f25af0ceaf678",
+            "tags": [
+                2,
+                3
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/update_all.sh"
+        },
+        "Scripts/update_all_latest_log.sh": {
+            "size": 1228,
+            "hash": "3e6952372dbf26440599a079be451dcc",
+            "tags": [
+                2,
+                0
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/update_all_latest_log.sh"
+        },
+        "Scripts/update_all_timeline.sh": {
+            "size": 1226,
+            "hash": "adba43ea2bd54ac3a7629e00decabb4b",
+            "tags": [
+                2,
+                1
+            ],
+            "url": "https://raw.githubusercontent.com/theypsilon/Update_All_MiSTer/0fde39c3bd9d9e7fce9bceb24b945d9203dd570e/update_all_timeline.sh"
+        }
+    },
+    "folders": {
+        "Scripts/.config/update_all": {},
+        "Scripts/.config": {},
+        "Scripts": {}
+    },
+    "timestamp": 1798864160,
+    "tag_dictionary": {
+        "updatealllatestlog": 0,
+        "updatealltimeline": 1,
+        "scripts": 2,
+        "essential": 3
+    },
+    "v": 1
+}
